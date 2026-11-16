@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import buddy.android.surface.creature.Mood
 import buddy.android.surface.creature.brain.Behaviour
 import buddy.android.surface.creature.brain.CreatureBrain
+import buddy.android.surface.creature.brain.CreatureFrame
 import buddy.android.surface.creature.brain.Touch
 import buddy.android.surface.creature.brain.World
 import buddy.android.surface.creature.drawPose
@@ -56,6 +57,17 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import buddy.android.surface.creature.brain.Rect as BrainRect
 import androidx.compose.ui.geometry.Rect as UiRect
+
+/**
+ * Drives a stage from outside, for the shots tool: a fixed [seed] (brain and blinks) and,
+ * every frame, [onFrame] with the stage clock and the brain's frame, returning touches to
+ * feed it. A scripted stage never idles at a lower frame rate, so a run stepped on a fixed
+ * frame clock is the same every time. The app never passes one.
+ */
+class StageScript(
+    val seed: Long,
+    val onFrame: (clockMs: Long, frame: CreatureFrame) -> List<Touch> = { _, _ -> emptyList() },
+)
 
 /** The registry of the stage around this composable; null outside a stage, where tagging is a no-op. */
 val LocalCreatureRegistry = staticCompositionLocalOf<CreatureRegistry?> { null }
@@ -85,6 +97,7 @@ fun CreatureStage(
     showCreature: Boolean = true,
     size: Dp = CREATURE_SIZE,
     grain: Boolean = false,
+    script: StageScript? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val registry = remember { CreatureRegistry() }
@@ -109,7 +122,7 @@ fun CreatureStage(
 
         val b = bounds
         if (showCreature && b != null && b.width > 0f && b.height > 0f) {
-            StageCreature(registry, b, mood, active, focusAnchorId, onHoldStart, onHoldEnd, size, grain)
+            StageCreature(registry, b, mood, active, focusAnchorId, onHoldStart, onHoldEnd, size, grain, script)
         }
     }
 }
@@ -125,6 +138,7 @@ private fun StageCreature(
     onHoldEnd: () -> Unit,
     size: Dp,
     grain: Boolean,
+    script: StageScript?,
 ) {
     val context = LocalContext.current
     val sizePx = with(LocalDensity.current) { size.toPx() }
@@ -154,10 +168,10 @@ private fun StageCreature(
         reducedMotion = currentReduced,
     )
 
-    val brain = remember { CreatureBrain(world(), seed = System.nanoTime()) }
+    val brain = remember { CreatureBrain(world(), seed = script?.seed ?: System.nanoTime()) }
     val startExpression = remember { brain.tick(0f).expression }
     val animator = remember { PoseAnimator(startExpression.pose) }
-    val blinker = remember { Blinker(System.nanoTime()) }
+    val blinker = remember { Blinker(script?.seed ?: System.nanoTime()) }
     var frame by remember { mutableStateOf(brain.tick(0f)) }
     var pose by remember { mutableStateOf(startExpression.pose) }
     var boxOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -175,7 +189,14 @@ private fun StageCreature(
                 last = now
                 clock += dt
                 brain.update(world())
-                val f = brain.tick(dt.toFloat())
+                var f = brain.tick(dt.toFloat())
+                if (script != null) {
+                    val touches = script.onFrame(clock, f)
+                    if (touches.isNotEmpty()) {
+                        touches.forEach(brain::touch)
+                        f = brain.tick(0f)
+                    }
+                }
                 if (f.expression != shown) {
                     shown = f.expression
                     if (currentReduced) animator.snapTo(shown.pose) else animator.animateTo(shown.pose, react = shown.isReaction)
@@ -187,7 +208,7 @@ private fun StageCreature(
                 f.isMoving || !animator.settled || touching[0] || blinker.blinking(clock) || shown == Expression.LISTENING
             }
             // Nothing visible changing: breathe at ~10 fps, but wake in time for the next blink.
-            if (!busy) delay(minOf(IDLE_FRAME_MS, blinker.untilNext(clock).coerceAtLeast(1L)))
+            if (!busy && script == null) delay(minOf(IDLE_FRAME_MS, blinker.untilNext(clock).coerceAtLeast(1L)))
         }
     }
 

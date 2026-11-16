@@ -34,3 +34,10 @@ application {
     mainClass.set("ShotsKt")
     applicationDefaultJvmArgs = listOf("-Djava.awt.headless=true", "-Dbuddy.fontDir=" + rootProject.file("core/android/src/main/res/font").absolutePath)
 }
+
+// boot.gif is cut from the frames the boot animation packs, so build those first.
+val bootZip = project(":platform:bootanimation").layout.buildDirectory.file("bootanimation.zip")
+tasks.named<JavaExec>("run") {
+    dependsOn(":platform:bootanimation:bootAnimation")
+    systemProperty("buddy.bootZip", bootZip.get().asFile.absolutePath)
+}

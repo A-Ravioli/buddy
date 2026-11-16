@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import buddy.android.surface.call.CallScreen
 import buddy.android.surface.call.CallUi
 import buddy.android.surface.call.Phase
-import buddy.android.surface.creature.Creature
 import buddy.android.surface.creature.Mood
 import buddy.android.surface.home.Affordance
 import buddy.android.surface.home.BuddySays
@@ -40,6 +39,18 @@ import buddy.android.surface.theme.Palettes
 import buddy.android.surface.theme.SurfaceDomain
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Brush
+import buddy.android.surface.creature.CreatureCanvas
+import buddy.android.surface.creature.rig.InPlace
+import buddy.android.surface.creature.rig.RigLayout
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipFile
+import javax.imageio.ImageIO
 
 /**
  * Renders the app's screens on the JVM, the way the phone would draw them.
@@ -96,29 +107,71 @@ fun main(args: Array<String>) {
     fun home(state: SurfaceState, mood: Mood) = @Composable {
         HomeScreen(state, mood, prefill = "", onPrefillConsumed = {}, onResolve = noop, onFix = {}, onSend = {}, onTimeline = {}, onPlayground = {})
     }
-    shot("01-home-colour", Palettes.colour(), content = home(morning, Mood.NEEDS_YOU))
-    shot("02-quiet-colour", Palettes.colour(), content = home(quiet, Mood.RESTING))
-    shot("03-timeline-colour", Palettes.colour()) { TimelineScreen(morning.timeline, onBack = {}, onUndo = {}) }
-    shot("04-playground", Palettes.colour()) { PlaygroundScreen(onBack = {}, onRawTimeline = {}) }
-    shot("05-home-mono", Palettes.mono, content = home(morning, Mood.NEEDS_YOU))
-    shot("06-home-green", Palettes.green, content = home(morning, Mood.NEEDS_YOU))
-    shot("07-quiet-mono", Palettes.mono, content = home(quiet, Mood.RESTING))
+
+    // A screen with the roaming creature over it, as SurfaceActivity draws it: the stage on
+    // a fixed seed, run on a fixed frame clock for [ms] before the picture is taken.
+    fun staged(name: String, palette: Palette, state: SurfaceState?, mood: Mood, ms: Long, seed: Long = SEED, screen: @Composable () -> Unit) {
+        Staged(ctx, palette, 780, 1688, 2f, seed, mutableStateOf(mood), state?.focusAnchorId, screen).use { s ->
+            s.clocked.advance(ms, stepMs = 33L)
+            s.clocked.capture().writePng(File(out, "$name.png"))
+        }
+    }
+    staged("01-home-ink", Palettes.ink, morning, Mood.NEEDS_YOU, 6_000L, screen = home(morning, Mood.NEEDS_YOU))
+    staged("02-quiet-ink", Palettes.ink, quiet, Mood.RESTING, 2_500L, screen = home(quiet, Mood.RESTING))
+    staged("03-timeline-ink", Palettes.ink, null, Mood.RESTING, 2_500L, seed = SEED + 2) { TimelineScreen(morning.timeline, onBack = {}, onUndo = {}) }
+    staged("05-home-colour", Palettes.colour(), morning, Mood.NEEDS_YOU, 6_000L, screen = home(morning, Mood.NEEDS_YOU))
+    staged("06-home-green", Palettes.green, morning, Mood.NEEDS_YOU, 6_000L, screen = home(morning, Mood.NEEDS_YOU))
+    staged("07-quiet-colour", Palettes.colour(), quiet, Mood.RESTING, 2_500L, screen = home(quiet, Mood.RESTING))
+    staged("04-playground", Palettes.ink, null, Mood.RESTING, 1_500L) { PlaygroundScreen(onBack = {}, onRawTimeline = {}) }
 
     // The call. buddy holds the dialer role and the phone app is not in the image, so this
     // is the only call screen on the device.
-    shot("40-call-ringing", Palettes.colour()) {
+    shot("40-call-ringing", Palettes.ink) {
         CallScreen(
             CallUi("Priya", "+44 7700 900123", Phase.RINGING, connectedAt = 0L, muted = false, speaker = false),
             onAnswer = {}, onEnd = {}, onMute = {}, onSpeaker = {},
         )
     }
-    shot("41-call-active", Palettes.colour()) {
+    shot("41-call-active", Palettes.ink) {
         CallScreen(
             CallUi("Sam", "+44 7700 900456", Phase.ACTIVE, connectedAt = System.currentTimeMillis() - 192_000L, muted = false, speaker = true),
             onAnswer = {}, onEnd = {}, onMute = {}, onSpeaker = {},
         )
     }
 
+    // Every expression, and the creature moving: on a fixed seed and frame clock, with
+    // scripted touches, so each run draws the same frames.
+    val sheet = expressionSheet(ctx).also { it.writePng(File(out, "50-expressions.png")) }
+    val motion = File(out, "motion").apply { mkdirs() }
+    // Wander on the quiet home: wait for it to set off on its own, then follow it.
+    val roam = Staged(ctx, Palettes.ink, 390, 844, 1f, SEED, mutableStateOf(Mood.RESTING), screen = home(quiet, Mood.RESTING)).use { s ->
+        check(s.runUntil(40_000L) { it.wandering }) { "the creature never set off" }
+        s.clocked.advance(300L)
+        s.clocked.record(7_000L)
+    }
+    // Something needs you: it is resting, the brief arrives needing you, it walks to the
+    // card and perches on its corner.
+    val perch = run {
+        val mood = mutableStateOf(Mood.RESTING)
+        Staged(ctx, Palettes.ink, 390, 844, 1f, SEED + 1, mood, morning.focusAnchorId, home(morning, Mood.NEEDS_YOU)).use { s ->
+            s.clocked.advance(1_200L)
+            val a = s.clocked.record(800L)
+            mood.value = Mood.NEEDS_YOU
+            a + s.clocked.record(5_200L)
+        }
+    }
+    // Picked up, thrown hard, bounced about, and dizzy where it lands.
+    val toss = Staged(ctx, Palettes.ink, 390, 844, 1f, SEED + 3, mutableStateOf(Mood.RESTING), screen = home(quiet, Mood.RESTING)).use { s ->
+        s.clocked.advance(1_500L)
+        val a = s.clocked.record(500L)
+        s.toss(dx = -30f, dy = -220f, vx = 1500f, vy = -2100f)
+        a + s.clocked.record(5_000L)
+    }
+    val moods = moodCycle(ctx)
+    for ((name, frames) in listOf("roam" to roam, "perch" to perch, "toss" to toss, "moods" to moods)) {
+        val dir = File(motion, name).apply { mkdirs() }
+        frames.forEachIndexed { i, f -> f.writePng(File(dir, "%03d.png".format(i))) }
+    }
 
     // The wake-up, sampled over real time: the effect uses delays, the animations use the frame clock.
     run {
@@ -147,6 +200,7 @@ fun main(args: Array<String>) {
     // clock, so it cannot be stepped faster than it really runs. A frame costs more than
     // the interval asked for, so each one carries the millisecond it was taken at and
     // whatever assembles them can play them back at the speed they happened.
+    val wake = ArrayList<Pair<Long, BufferedImage>>()
     if (frames) {
         val dir = File(out, "wake-frames").apply { mkdirs() }
         // Half the size of a still, and one pixel per dp: a frame then costs about a
@@ -162,7 +216,9 @@ fun main(args: Array<String>) {
             val ms = (System.nanoTime() - start) / 1_000_000L
             val img = scene.render(System.nanoTime() - start)
             if (ms >= nextAt) {
-                File(dir, "%03d-%dms.png".format(i++, ms)).writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                val bytes = img.encodeToData(EncodedImageFormat.PNG)!!.bytes
+                File(dir, "%03d-%dms.png".format(i++, ms)).writeBytes(bytes)
+                wake += ms to ImageIO.read(ByteArrayInputStream(bytes))
                 nextAt = ms + 60
             }
             if (ms > 5_400) break
@@ -173,18 +229,14 @@ fun main(args: Array<String>) {
     }
 
     // The lock screen (patch 0015): what a locked phone shows once SystemUI hosts
-    // BuddyFaceView. Drawn here with the Compose creature, which reads the same
-    // FaceGeometry the View does, so this is the face the keyguard will draw.
+    // BuddyFaceView. The view draws InPlace.pose(mood) full bleed at the shorter side, with
+    // the glow for NEEDS_YOU; this draws the same pose and glow in the same place.
     for ((name, mood) in listOf(
         "30-lock-resting" to Mood.RESTING,
         "31-lock-needs-you" to Mood.NEEDS_YOU,
         "32-lock-quiet-hours" to Mood.ASLEEP,
     )) {
-        shot(name, Palettes.mono) {
-            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                Creature(mood = mood, size = 168.dp, glow = mood == Mood.NEEDS_YOU)
-            }
-        }
+        shot(name, Palettes.ink) { LockFaceShot(mood) }
     }
 
     // The walk-through, drawn a step at a time through the same StepStage the live flow
@@ -216,6 +268,7 @@ fun main(args: Array<String>) {
     )
     fun step(name: String, id: String, ctx: FeatureContext = sample()) {
         val s = flow.first { it.id == id }
+        // Onboarding runs under the mono palette in SurfaceActivity, so it is drawn in mono.
         shot(name, Palettes.mono, frames = 6) { StepStage(s, ctx, onPrimary = {}, onSecondary = {}) }
     }
     step("200-onboarding-hi", "hi")
@@ -228,4 +281,82 @@ fun main(args: Array<String>) {
     step("212-onboarding-quiet-hours", "quiet")
     step("215-onboarding-undo", "wrong")
     step("217-onboarding-pocket", "pocket")
+
+    // The README's images, assembled from the above into docs/.
+    val docs = File(out, "docs").apply { mkdirs() }
+    fun png(name: String) = ImageIO.read(File(out, "$name.png"))
+    panels(listOf(png("01-home-ink"), png("02-quiet-ink"), png("03-timeline-ink")), 360).writePng(File(docs, "home.png"))
+    panels(listOf(png("01-home-ink"), png("05-home-colour"), png("06-home-green")), 360).writePng(File(docs, "schemes.png"))
+    panels(listOf(png("30-lock-resting"), png("31-lock-needs-you"), png("32-lock-quiet-hours")), 360).writePng(File(docs, "lock.png"))
+    panels(listOf(png("40-call-ringing"), png("41-call-active")), 360).writePng(File(docs, "call.png"))
+    panels(listOf(png("200-onboarding-hi"), png("203-onboarding-wifi"), png("205-onboarding-old-phone"), png("211-onboarding-trust")), 300)
+        .writePng(File(docs, "onboarding.png"))
+    sheet.scaledTo(880).writePng(File(docs, "expressions.png"))
+    val gifW = 300
+    writeGif(File(docs, "roam.gif"), roam.map { it.scaledTo(gifW) }, listOf(GIF_FRAME_MS.toInt()))
+    writeGif(File(docs, "perch.gif"), perch.map { it.scaledTo(gifW) }, listOf(GIF_FRAME_MS.toInt()))
+    writeGif(File(docs, "toss.gif"), toss.map { it.scaledTo(gifW) }, listOf(GIF_FRAME_MS.toInt()))
+    writeGif(File(docs, "moods.gif"), moods.map { it.scaledTo(240) }, listOf(GIF_FRAME_MS.toInt()))
+    if (wake.isNotEmpty()) {
+        // Played back at the pace the frames were taken, holding the last one a moment.
+        val delays = wake.zipWithNext { a, b -> (b.first - a.first).toInt() } + 1_500
+        writeGif(File(docs, "wake.gif"), wake.map { it.second.scaledTo(gifW) }, delays)
+    }
+    bootGif(File(docs, "boot.gif"))
+}
+
+/** The fixed seed every staged shot starts from. */
+private const val SEED = 7L
+
+@Composable
+private fun LockFaceShot(mood: Mood) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        val side = minOf(maxWidth, maxHeight)
+        val glow = InPlace.glow(mood)
+        if (glow > 0f) {
+            // BuddyFaceView's glow: solid to the body's edge, out to 1.6 times its radius.
+            Canvas(Modifier.size(side)) {
+                val edge = size.minDimension * RigLayout.BODY_RADIUS / RigLayout.UNITS
+                val outer = edge * 1.6f
+                drawCircle(
+                    Brush.radialGradient(
+                        0f to Color.White, edge / outer to Color.White, 1f to Color.White.copy(alpha = 0f),
+                        center = center, radius = outer,
+                    ),
+                    radius = outer,
+                    alpha = glow,
+                )
+            }
+        }
+        CreatureCanvas(InPlace.pose(mood), size = side)
+    }
+}
+
+/**
+ * The boot animation as a GIF: the frames :platform:bootanimation packs for surfaceflinger
+ * (part0 once, then one pass of the part1 loop), cropped to the face and halved.
+ */
+private fun bootGif(file: File) {
+    val zip = System.getProperty("buddy.bootZip")?.let(::File)
+    if (zip == null || !zip.exists()) {
+        println("no bootanimation.zip, skipping boot.gif")
+        return
+    }
+    val frames = ArrayList<Pair<String, BufferedImage>>()
+    var fps = 24
+    ZipFile(zip).use { z ->
+        z.getInputStream(z.getEntry("desc.txt")).bufferedReader().readLine()?.split(" ")?.getOrNull(2)?.toIntOrNull()?.let { fps = it }
+        for (e in z.entries().toList().sortedBy { it.name }) {
+            if (!e.name.endsWith(".png")) continue
+            frames += e.name to ImageIO.read(z.getInputStream(e))
+        }
+    }
+    val first = frames.first().second
+    // The face sits at 0.42 of the height; keep a square-ish window around it.
+    val w = first.width
+    val h = first.width * 10 / 9
+    val y = (first.height * 0.42f - h / 2f).toInt().coerceAtLeast(0)
+    val images = frames.map { it.second.cropped(0, y, w, h).scaledTo(w / 2) }
+    val delays = List(images.size) { i -> if (i == images.lastIndex) 600 else 1000 / fps }
+    writeGif(file, images, delays)
 }
