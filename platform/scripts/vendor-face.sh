@@ -6,7 +6,7 @@
 #
 # SystemUI draws the lock screen in its own process and cannot call into buddy, so the
 # few files that draw the face have to exist on both sides. They are written and tested
-# in core/android (FaceGeometryTest, LockFaceTest); this copies them across and rewrites
+# in core/android (RigTest, RigDrawTest, LockFaceTest); this copies them across and rewrites
 # the package, so there is one definition and one generated copy rather than two files
 # drifting apart. Never edit the copy in the tree.
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -18,9 +18,17 @@ SRC="$BUDDY_SRC/core/android/src/main/kotlin/buddy/android/surface"
 DEST="$BUDDY_TREE/frameworks/base/packages/SystemUI/src/com/android/systemui/buddy"
 PACKAGE="com.android.systemui.buddy"
 
+# The rig is the face (pure Kotlin); FacePainter draws it with android.graphics. The old
+# FaceGeometry is not needed by the lock screen and would clash with the rig's Eye class
+# once everything shares one package.
 FILES=(
-    "creature/FaceGeometry.kt"
     "creature/CreatureState.kt"
+    "creature/rig/Pose.kt"
+    "creature/rig/Lerp.kt"
+    "creature/rig/Expression.kt"
+    "creature/rig/RigLayout.kt"
+    "creature/rig/RigDraw.kt"
+    "creature/rig/InPlace.kt"
     "creature/FacePainter.kt"
     "lockscreen/LockFace.kt"
     "lockscreen/BuddyFaceView.kt"

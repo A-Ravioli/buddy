@@ -213,16 +213,19 @@ finds what is actually there, prints it, and writes nothing until it is run with
 smartspace and the notification section — and it prints the searches that find those.
 
 **The files to vendor.** `scripts/vendor-face.sh` copies `BuddyFaceView`, `LockFace`,
-`FacePainter`, `FaceGeometry` and `CreatureState` from
+`FacePainter`, `CreatureState` and the creature rig (`creature/rig/`: `Pose`, `Lerp`,
+`Expression`, `RigLayout`, `RigDraw`, `InPlace`) from
 `core/android/src/main/kotlin/buddy/android/surface/` into
 `SystemUI/src/com/android/systemui/buddy/`, rewriting the package as it goes. They use
 only `android.graphics`, the settings provider and plain Kotlin, so they compile there
 unchanged. The copy is generated and never edited in the tree: `scripts/build.sh`
 refreshes it on every build once the patch is applied, and `vendor-face.sh --check` fails
 if it has drifted. The originals are compiled and unit-tested in this repo
-(`core/android-verify`), which is why the copy is safe: `FaceGeometry` is the single
-definition of where the strokes go, and `FaceGeometryTest` and `LockFaceTest` pin the
-rules the two sides share.
+(`core/android-verify`), which is why the copy is safe: the rig is the single definition
+of the face (the app, the lock screen and the boot animation all draw it), and `RigTest`,
+`RigDrawTest` and `LockFaceTest` pin the rules the two sides share. The lock screen's
+faces are `InPlace.pose(mood)`: resting breathes and blinks, needs-you lifts the eyes and
+brows and warms the glow, quiet hours shut the eyes under a faint zzz.
 
 **The mood.** SystemUI cannot reach into buddy's process, so the face reads what he
 publishes: two `Settings.Global` keys, `buddy_lock_face` ("waiting" or "rest") and
