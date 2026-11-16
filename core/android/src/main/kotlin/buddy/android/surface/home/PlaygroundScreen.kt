@@ -28,24 +28,31 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import buddy.android.surface.creature.Creature
-import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.rig.Expression
+import buddy.android.surface.creature.rig.isReaction
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Type
 
-private val moodName = mapOf(
-    Mood.RESTING to "Resting", Mood.LISTENING to "Listening", Mood.WORKING to "Working",
-    Mood.NEEDS_YOU to "Needs you", Mood.DONE to "Done", Mood.HOLDING to "Holding",
-    Mood.UNSURE to "Unsure", Mood.ASLEEP to "Quiet hours",
+private val expressionName = mapOf(
+    Expression.RESTING to "Resting", Expression.LISTENING to "Listening", Expression.WORKING to "Working",
+    Expression.NEEDS_YOU to "Needs you", Expression.DONE to "Done", Expression.HOLDING to "Holding",
+    Expression.UNSURE to "Unsure", Expression.ASLEEP to "Quiet hours",
+    Expression.WINK to "Wink", Expression.DEADPAN to "Deadpan", Expression.SKEPTICAL to "Skeptical",
+    Expression.PROUD to "Proud", Expression.STARTLED to "Startled", Expression.GIGGLE to "Giggle",
+    Expression.DIZZY to "Dizzy", Expression.CURIOUS to "Curious",
 )
 
-/** Tap buddy: he moves through his states in order. Long-press the wordmark to get here. */
+/**
+ * Tap buddy: he moves through all sixteen expressions in order, the eight states then the
+ * eight reactions (held here, not decayed). Long-press the wordmark to get here.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlaygroundScreen(onBack: () -> Unit, onRawTimeline: () -> Unit) {
     val p = LocalPalette.current
     var i by remember { mutableIntStateOf(0) }
-    val moods = Mood.entries
-    val mood = moods[i]
+    val expressions = Expression.entries
+    val expression = expressions[i]
     Column(
         Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -54,12 +61,16 @@ fun PlaygroundScreen(onBack: () -> Unit, onRawTimeline: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         BasicText("Tap buddy", style = Type.display.copy(color = p.text))
         Spacer(Modifier.height(40.dp))
-        Creature(mood = mood, size = 200.dp, glow = true, onTap = { i = (i + 1) % moods.size })
+        Creature(expression = expression, size = 200.dp, glow = true, grain = true, onTap = { i = (i + 1) % expressions.size })
         Spacer(Modifier.height(24.dp))
-        BasicText(moodName.getValue(mood), style = Type.cta.copy(color = p.text))
+        BasicText(expressionName.getValue(expression), style = Type.cta.copy(color = p.text))
+        BasicText(
+            "${i + 1} / ${expressions.size} · ${if (expression.isReaction) "reaction" else "state"}",
+            style = Type.body.copy(color = p.muted),
+        )
         Spacer(Modifier.height(24.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            moods.forEachIndexed { k, m ->
+            expressions.forEachIndexed { k, m ->
                 val selected = k == i
                 Box(
                     Modifier
@@ -71,7 +82,7 @@ fun PlaygroundScreen(onBack: () -> Unit, onRawTimeline: () -> Unit) {
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    BasicText(moodName.getValue(m), style = Type.button.copy(color = if (selected) p.onBot else p.muted, textAlign = TextAlign.Center))
+                    BasicText(expressionName.getValue(m), style = Type.button.copy(color = if (selected) p.onBot else p.muted, textAlign = TextAlign.Center))
                 }
             }
         }
