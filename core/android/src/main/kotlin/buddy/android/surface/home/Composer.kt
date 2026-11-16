@@ -2,14 +2,12 @@ package buddy.android.surface.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -25,25 +23,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import buddy.android.surface.creature.Creature
 import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.stage.creatureComposer
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Type
 
 /**
- * The chin. The face is the mic: hold it to talk. One face, on every screen, never two.
+ * The chin. The face is the mic: hold buddy (wherever it is on the stage) to talk, and it
+ * comes here to listen. The creature itself lives on the stage, not in this row.
  */
 @Composable
 fun Composer(
     mood: Mood,
-    showFace: Boolean,
     prefill: String,
     onPrefillConsumed: () -> Unit,
-    onHoldStart: () -> Unit,
-    onHoldEnd: () -> Unit,
     onSend: (String) -> Unit,
 ) {
     val p = LocalPalette.current
@@ -61,24 +56,10 @@ fun Composer(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showFace) {
-            Box(
-                Modifier.size(52.dp).pointerInput(Unit) {
-                    detectTapGestures(
-                        onPress = {
-                            onHoldStart()
-                            tryAwaitRelease()
-                            onHoldEnd()
-                        },
-                    )
-                },
-            ) {
-                Creature(mood = mood, size = 52.dp)
-            }
-        }
         Box(
             Modifier
                 .weight(1f)
+                .creatureComposer()
                 .height(48.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(p.card)

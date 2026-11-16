@@ -30,14 +30,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import buddy.android.surface.creature.Creature
 import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.stage.creatureAnchor
+import buddy.android.surface.creature.stage.creatureAvoid
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Type
 
 /**
  * The whole app, most of the time. A chat with buddy where escalations are cards. When
- * nothing needs you, the screen is empty and buddy is all there is.
+ * nothing needs you, the screen is empty and buddy (on the stage above, see
+ * CreatureStage) is all there is. Cards needing you are creature anchors under their id;
+ * everything with words or buttons is a creature obstacle.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -48,8 +51,6 @@ fun HomeScreen(
     onPrefillConsumed: () -> Unit,
     onResolve: (String, Boolean) -> Unit,
     onFix: (String) -> Unit,
-    onHoldStart: () -> Unit,
-    onHoldEnd: () -> Unit,
     onSend: (String) -> Unit,
     onTimeline: () -> Unit,
     onPlayground: () -> Unit,
@@ -59,7 +60,7 @@ fun HomeScreen(
 
     Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).creatureAvoid(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicText(
@@ -78,45 +79,41 @@ fun HomeScreen(
 
         if (state.locked) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Creature(mood = Mood.ASLEEP, size = 120.dp)
-                Spacer(Modifier.height(18.dp))
-                BasicText("Unlock me once and I'll wake up.", style = Type.body.copy(color = p.muted, textAlign = TextAlign.Center))
+                BasicText("Unlock me once and I'll wake up.", style = Type.body.copy(color = p.muted, textAlign = TextAlign.Center), modifier = Modifier.creatureAvoid())
             }
         } else if (quiet) {
-            QuietBody(state, mood, onTimeline, Modifier.weight(1f))
+            QuietBody(state, onTimeline, Modifier.weight(1f))
         } else {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                items(state.items, key = { it.id }) { item -> ChatItemView(item, onResolve, onFix) }
+                items(state.items, key = { it.id }) { item ->
+                    val tag = if (item.needsYou) Modifier.creatureAnchor(item.id) else Modifier.creatureAvoid()
+                    Box(tag) { ChatItemView(item, onResolve, onFix) }
+                }
             }
         }
 
         Composer(
             mood = mood,
-            showFace = !quiet,
             prefill = prefill,
             onPrefillConsumed = onPrefillConsumed,
-            onHoldStart = onHoldStart,
-            onHoldEnd = onHoldEnd,
             onSend = onSend,
         )
     }
 }
 
 @Composable
-private fun QuietBody(state: SurfaceState, mood: Mood, onTimeline: () -> Unit, modifier: Modifier) {
+private fun QuietBody(state: SurfaceState, onTimeline: () -> Unit, modifier: Modifier) {
     val p = LocalPalette.current
     Column(
         modifier.fillMaxWidth().padding(horizontal = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Creature(mood = mood, size = 120.dp, glow = true)
-        Spacer(Modifier.height(18.dp))
-        BasicText("Nothing needs you.", style = Type.display.copy(color = p.text, textAlign = TextAlign.Center))
+        BasicText("Nothing needs you.", style = Type.display.copy(color = p.text, textAlign = TextAlign.Center), modifier = Modifier.creatureAvoid())
         Spacer(Modifier.height(14.dp))
         BasicText(
             buildString {
@@ -124,10 +121,12 @@ private fun QuietBody(state: SurfaceState, mood: Mood, onTimeline: () -> Unit, m
                 if (state.nextUp.isNotEmpty()) append("\nNext up: ${state.nextUp}")
             },
             style = Type.body.copy(color = p.muted, textAlign = TextAlign.Center),
+            modifier = Modifier.creatureAvoid(),
         )
         Spacer(Modifier.height(24.dp))
         Box(
             Modifier
+                .creatureAvoid()
                 .height(44.dp)
                 .clip(RoundedCornerShape(22.dp))
                 .border(1.dp, p.line, RoundedCornerShape(22.dp))

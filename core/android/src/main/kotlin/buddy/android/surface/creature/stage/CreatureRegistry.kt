@@ -1,0 +1,87 @@
+package buddy.android.surface.creature.stage
+
+import buddy.android.surface.creature.brain.Rect
+
+/**
+ * What the screen under the stage has told the creature about itself: the things it must
+ * not sit on ([obstacles]), the named things it may walk to ([anchors]) and where the
+ * composer is. Filled by `Modifier.creatureAvoid()`, `creatureAnchor(id)` and
+ * `creatureComposer()`, read by the stage once a frame.
+ *
+ * Pure Kotlin (no Compose) so it is JVM-testable. Rects are in the root's coordinates;
+ * [obstacles], [anchors] and [composer] shift them by [origin] into the stage's.
+ * Main thread only.
+ */
+class CreatureRegistry {
+    private val avoid = LinkedHashMap<Any, Rect>()
+    private val anchorRects = LinkedHashMap<Any, Pair<String, Rect>>()
+    private var composerKey: Any? = null
+    private var composerRect: Rect? = null
+
+    /** The stage's own top-left in root coordinates. */
+    var originX: Float = 0f
+    var originY: Float = 0f
+
+    /** Bumped on every change, so a reader can skip rebuilding when nothing moved. */
+    var version: Long = 0L
+        private set
+
+    /** Registers or moves the obstacle owned by [key]; an empty rect removes it. */
+    fun setObstacle(key: Any, rect: Rect) {
+        if (rect.isEmpty()) return remove(key)
+        if (avoid[key] == rect) return
+        avoid[key] = rect
+        version++
+    }
+
+    /** Registers or moves the anchor [id] owned by [key]. An anchor is an obstacle too. */
+    fun setAnchor(key: Any, id: String, rect: Rect) {
+        if (rect.isEmpty()) return remove(key)
+        val next = id to rect
+        if (anchorRects[key] == next) return
+        anchorRects[key] = next
+        version++
+    }
+
+    /** Registers or moves the composer. Last writer wins; it is an obstacle too. */
+    fun setComposer(key: Any, rect: Rect) {
+        if (rect.isEmpty()) return remove(key)
+        if (composerKey === key && composerRect == rect) return
+        composerKey = key
+        composerRect = rect
+        version++
+    }
+
+    /** Forgets everything [key] registered (the element left the screen). */
+    fun remove(key: Any) {
+        var changed = avoid.remove(key) != null
+        changed = anchorRects.remove(key) != null || changed
+        if (composerKey === key) {
+            composerKey = null
+            composerRect = null
+            changed = true
+        }
+        if (changed) version++
+    }
+
+    /** Everything the creature must keep off, in stage coordinates: avoids, anchors, composer. */
+    val obstacles: List<Rect>
+        get() = buildList {
+            avoid.values.forEach { add(local(it)) }
+            anchorRects.values.forEach { add(local(it.second)) }
+            composerRect?.let { add(local(it)) }
+        }
+
+    /** Named perch targets in stage coordinates. Two elements with one id: the later wins. */
+    val anchors: Map<String, Rect>
+        get() = buildMap { anchorRects.values.forEach { (id, r) -> put(id, local(r)) } }
+
+    val composer: Rect? get() = composerRect?.let(::local)
+
+    val size: Int get() = avoid.size + anchorRects.size + (if (composerRect != null) 1 else 0)
+
+    private fun local(r: Rect) =
+        if (originX == 0f && originY == 0f) r else Rect(r.left - originX, r.top - originY, r.right - originX, r.bottom - originY)
+}
+
+private fun Rect.isEmpty() = right <= left || bottom <= top

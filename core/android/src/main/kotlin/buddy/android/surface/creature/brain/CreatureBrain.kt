@@ -61,6 +61,8 @@ class CreatureBrain(
     private var ty = 0f
     private var sideSign = 1f
     private var stuckMs = 0f
+    /** Going to a card or the composer with the way blocked: hopping straight over things. */
+    private var hopping = false
 
     // Face
     private var gazeX = 0f
@@ -197,7 +199,7 @@ class CreatureBrain(
     private fun decide() {
         if (touchOwned) return
         if (behaviour == Behaviour.PARKED) enterIdle()
-        ensureFree()
+        if (!hopping) ensureFree()
         val mood = world.mood
         val focus = world.focusAnchorId?.let { world.anchors[it] }
         when {
@@ -218,6 +220,7 @@ class CreatureBrain(
         behaviour = b
         behaviourMs = 0f
         stuckMs = 0f
+        hopping = false
         when (b) {
             Behaviour.TOSSED -> { settleMs = 0f; grounded = false }
             Behaviour.HELD -> { reaction = null; reactionLeftMs = 0f }
@@ -280,7 +283,7 @@ class CreatureBrain(
     private fun goTo(h: Float) {
         val anchor = focusRect() ?: return enterIdle()
         val (px, py) = perchPoint(anchor)
-        if (walkTo(px, py, RUN_SPEED, h, avoid = false)) {
+        if (travel(px, py, h)) {
             enter(Behaviour.PERCH)
             react(Expression.CURIOUS)
         }
@@ -290,13 +293,42 @@ class CreatureBrain(
         val anchor = focusRect() ?: return enterIdle()
         val (px, py) = perchPoint(anchor)
         if (hypot(px - x, py - y) > ARRIVE_PX * 4f) return enter(Behaviour.GO_TO)
-        walkTo(px, py, RUN_SPEED, h, avoid = false)
+        travel(px, py, h)
     }
 
     private fun composer(h: Float) {
         val c = world.composerAnchor
         val (cx, cy) = if (c != null) c.centerX to c.top - r - CONTACT_GAP else world.bounds.centerX to inner.bottom
-        walkTo(cx, cy, RUN_SPEED, h, avoid = false)
+        if (travel(cx, cy, h)) hopping = false
+    }
+
+    /**
+     * Runs to (gx, gy). When the way is blocked (a card spanning the screen between it and
+     * the goal), it gives up steering after [HOP_AFTER_MS] and hops straight over, landing
+     * with a squash. Only GO_TO, PERCH and COME_TO_COMPOSER travel like this.
+     */
+    private fun travel(gx: Float, gy: Float, h: Float): Boolean {
+        if (!hopping && stuckMs > HOP_AFTER_MS) {
+            hopping = true
+            squashVel -= 2f
+        }
+        if (!hopping) return walkTo(gx, gy, RUN_SPEED, h, avoid = false)
+        val goalX = inner.clampX(gx)
+        val goalY = inner.clampY(gy)
+        val dx = goalX - x
+        val dy = goalY - y
+        val dist = hypot(dx, dy)
+        if (dist < ARRIVE_PX) {
+            x = goalX; y = goalY; vx = 0f; vy = 0f
+            hopping = false
+            stuckMs = 0f
+            squashVel += 2.5f
+            return true
+        }
+        val step = min(dist, RUN_SPEED * h)
+        vx = dx / dist * RUN_SPEED; vy = dy / dist * RUN_SPEED
+        x += dx / dist * step; y += dy / dist * step
+        return false
     }
 
     private fun follow(h: Float) {
@@ -661,6 +693,7 @@ class CreatureBrain(
         private const val STEER_TAU_S = 0.12f
         private const val BRAKE = 8f
         private const val STUCK_MS = 1500f
+        private const val HOP_AFTER_MS = 250f
         private const val WANDER_MAX_MS = 20_000f
         private const val TARGET_TRIES = 30
         private const val PEEK_CHANCE = 0.25f
