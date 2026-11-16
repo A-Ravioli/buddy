@@ -23,6 +23,28 @@ object InPlace {
     const val ZZZ_FAINT = 0.45f
 
     /**
+     * How wide the face square is, as a share of the screen's shorter side: 300 px on the
+     * boot animation's 720 px frame. Big enough to read across a room, small enough that the
+     * glow and the zzz stay on screen.
+     */
+    const val FACE_ACROSS = 5f / 12f
+
+    /** Where the face's centre sits, as a share of the screen's height from the top. */
+    const val CENTRE_Y = 0.42f
+
+    /**
+     * The face's square on a [width] x [height] screen, in pixels: the one placement the boot
+     * animation and the lock screen share, so a cold boot hands over to the lock screen
+     * without the face jumping in size or place.
+     */
+    fun place(width: Float, height: Float): Box {
+        val size = minOf(width, height) * FACE_ACROSS
+        val cx = width / 2f
+        val cy = height * CENTRE_Y
+        return Box(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f)
+    }
+
+    /**
      * The face for [mood] on a locked phone. Only three moods reach it (see
      * `LockFace.State`), but any mood gets a sensible face.
      *

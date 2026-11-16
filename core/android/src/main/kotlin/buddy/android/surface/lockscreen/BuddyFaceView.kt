@@ -35,8 +35,8 @@ import kotlin.random.Random
  * lift and the glow warms; during quiet hours the eyes are shut under a faint zzz. Every
  * change animates through [PoseAnimator], so nothing pops.
  *
- * The first frame is [InPlace.pose] of RESTING at the start of a breath, which is the
- * frame the boot animation ends on.
+ * The first frame is [InPlace.pose] of RESTING at the start of a breath, at
+ * [InPlace.place], which is the frame the boot animation ends on, in the same spot.
  *
  * The face follows what buddy publishes through [LockFace], because SystemUI cannot reach
  * into his process. Quiet hours are evaluated here rather than published as a state, so a
@@ -149,13 +149,10 @@ class BuddyFaceView @JvmOverloads constructor(
         if (nextBlinkAt == 0L) nextBlinkAt = now + blinkGap()
         if (breathStartedAt == 0L) breathStartedAt = now
 
-        val size = minOf(width, height).toFloat()
-        bounds.set(
-            (width - size) / 2f,
-            (height - size) / 2f,
-            (width + size) / 2f,
-            (height + size) / 2f,
-        )
+        // The boot animation's placement (InPlace.place), so the hand-off doesn't jump.
+        val place = InPlace.place(width.toFloat(), height.toFloat())
+        bounds.set(place.left, place.top, place.right, place.bottom)
+        val size = bounds.width()
 
         val dt = if (lastFrameAt == 0L) 0L else now - lastFrameAt
         lastFrameAt = now
