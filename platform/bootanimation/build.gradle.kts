@@ -1,4 +1,4 @@
-// Draws buddy's boot animation from the same geometry the app draws his face with, and
+// Draws buddy's boot animation from the same rig the app draws his face with, and
 // packs it as the bootanimation.zip surfaceflinger plays. Pure JVM: no Compose, no
 // framework, so it runs anywhere a JDK does.
 //
@@ -11,11 +11,12 @@ plugins {
 
 kotlin {
     sourceSets["main"].kotlin.srcDirs("src/main/kotlin", "../../core/android/src/main/kotlin")
-    // Only the face's geometry is shared. Everything else under core/android needs Compose
-    // or the framework, and this runs before either exists.
+    // Only the face is shared: the rig (pure Kotlin) and the Mood enum it maps from.
+    // Everything else under core/android needs Compose or the framework, and this runs
+    // before either exists.
     sourceSets["main"].kotlin.include(
         "buddy/boot/**",
-        "buddy/android/surface/creature/FaceGeometry.kt",
+        "buddy/android/surface/creature/rig/**",
         "buddy/android/surface/creature/CreatureState.kt",
     )
 }

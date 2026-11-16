@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.Settings
 import android.util.Log
 import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.rig.InPlace
+import buddy.android.surface.creature.rig.Pose
 
 /**
  * The one-way channel from buddy to his own face on the lock screen.
@@ -85,6 +87,12 @@ object LockFace {
         State.NEEDS_YOU -> Mood.NEEDS_YOU
         State.RESTING -> Mood.RESTING
     }
+
+    /** The face [state] shows: the creature rig, in place. [BuddyFaceView] animates between these. */
+    fun pose(state: State): Pose = InPlace.pose(moodOf(state))
+
+    /** How warm the glow behind it is, 0 to 1. Only something waiting warms it. */
+    fun glow(state: State): Float = InPlace.glow(moodOf(state))
 
     fun waiting(resolver: ContentResolver): Boolean =
         runCatching { Settings.Global.getString(resolver, FACE_KEY) }.getOrNull() == WAITING
