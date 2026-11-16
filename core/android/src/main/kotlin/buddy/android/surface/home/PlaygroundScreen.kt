@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import buddy.android.surface.creature.Creature
 import buddy.android.surface.creature.rig.Expression
 import buddy.android.surface.creature.rig.isReaction
+import buddy.android.surface.creature.stage.creatureAvoid
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Type
 
@@ -61,7 +62,7 @@ fun PlaygroundScreen(onBack: () -> Unit, onRawTimeline: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         BasicText("Tap buddy", style = Type.display.copy(color = p.text))
         Spacer(Modifier.height(40.dp))
-        Creature(expression = expression, size = 200.dp, glow = true, grain = true, onTap = { i = (i + 1) % expressions.size })
+        Creature(expression = expression, modifier = Modifier.creatureAvoid(), size = 200.dp, glow = true, grain = true, onTap = { i = (i + 1) % expressions.size })
         Spacer(Modifier.height(24.dp))
         BasicText(expressionName.getValue(expression), style = Type.cta.copy(color = p.text))
         BasicText(
@@ -69,7 +70,7 @@ fun PlaygroundScreen(onBack: () -> Unit, onRawTimeline: () -> Unit) {
             style = Type.body.copy(color = p.muted),
         )
         Spacer(Modifier.height(24.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(modifier = Modifier.creatureAvoid(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             expressions.forEachIndexed { k, m ->
                 val selected = k == i
                 Box(

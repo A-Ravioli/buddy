@@ -94,7 +94,7 @@ fun main(args: Array<String>) {
 
     val noop: (String, Boolean) -> Unit = { _, _ -> }
     fun home(state: SurfaceState, mood: Mood) = @Composable {
-        HomeScreen(state, mood, prefill = "", onPrefillConsumed = {}, onResolve = noop, onFix = {}, onHoldStart = {}, onHoldEnd = {}, onSend = {}, onTimeline = {}, onPlayground = {})
+        HomeScreen(state, mood, prefill = "", onPrefillConsumed = {}, onResolve = noop, onFix = {}, onSend = {}, onTimeline = {}, onPlayground = {})
     }
     shot("01-home-colour", Palettes.colour(), content = home(morning, Mood.NEEDS_YOU))
     shot("02-quiet-colour", Palettes.colour(), content = home(quiet, Mood.RESTING))

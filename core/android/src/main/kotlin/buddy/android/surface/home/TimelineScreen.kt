@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import buddy.android.surface.creature.stage.creatureAvoid
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Type
 
@@ -34,7 +35,7 @@ import buddy.android.surface.theme.Type
 fun TimelineScreen(entries: List<TimelineEntry>, onBack: () -> Unit, onUndo: (String) -> Unit) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).creatureAvoid(), verticalAlignment = Alignment.CenterVertically) {
             BasicText(
                 "‹",
                 style = Type.display.copy(color = p.text),
@@ -47,10 +48,10 @@ fun TimelineScreen(entries: List<TimelineEntry>, onBack: () -> Unit, onUndo: (St
             Spacer(Modifier.weight(1f))
             BasicText("Since last night · ${entries.size} actions", style = Type.small.copy(color = p.muted))
         }
-        BasicText("Tap anything to undo it or ask why.", style = Type.small.copy(color = p.muted), modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        BasicText("Tap anything to undo it or ask why.", style = Type.small.copy(color = p.muted), modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).creatureAvoid())
         LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
             items(entries, key = { it.id }) { e ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 4.dp).creatureAvoid(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     BasicText(e.time, style = Type.chip.copy(color = p.dim), modifier = Modifier.width(40.dp).padding(top = 3.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
