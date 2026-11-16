@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.Color
  */
 enum class SurfaceDomain { CALENDAR, MESSAGES, EMAIL, MONEY, DELIVERIES, CALLS, EMERGENCY, HEARD }
 
-enum class Scheme { COLOUR, MONO, GREEN }
+enum class Scheme { INK, COLOUR, MONO, GREEN }
 
 data class Palette(
     val scheme: Scheme,
@@ -30,6 +30,9 @@ data class Palette(
     val choices: List<Color>,
 ) {
     fun domain(domain: SurfaceDomain): Color = domains[domain] ?: text
+
+    /** Ink draws cards as outlines and keeps colour to small dots. */
+    val outlined: Boolean get() = scheme == Scheme.INK
 }
 
 object Palettes {
@@ -44,7 +47,36 @@ object Palettes {
 
     val eight = listOf(blue, orange, teal, red, pink, purple, amber, brown)
 
-    /** Dark ground, eight colours. The default. */
+    /**
+     * Ink: the default. Black ground, a white creature with black eyes, white text, greys
+     * for what is quiet. Domain colours survive only as small dots; cards are outlines.
+     */
+    val ink = Palette(
+        scheme = Scheme.INK,
+        background = Color(0xFF000000),
+        card = Color(0x00000000),
+        line = Color(0xFF3A3A3A),
+        text = Color(0xFFFFFFFF),
+        muted = Color(0xFF9E9E9E),
+        dim = Color(0xFF5E5E5E),
+        bot = Color(0xFFFFFFFF),
+        eye = Color(0xFF000000),
+        onBot = Color(0xFF000000),
+        userBubble = Color(0xFF1A1A1A),
+        domains = mapOf(
+            SurfaceDomain.CALENDAR to blue,
+            SurfaceDomain.MESSAGES to teal,
+            SurfaceDomain.EMAIL to purple,
+            SurfaceDomain.MONEY to amber,
+            SurfaceDomain.DELIVERIES to orange,
+            SurfaceDomain.CALLS to pink,
+            SurfaceDomain.EMERGENCY to red,
+            SurfaceDomain.HEARD to brown,
+        ),
+        choices = emptyList(),
+    )
+
+    /** Dark ground, eight colours. */
     fun colour(bot: Color = blue) = Palette(
         scheme = Scheme.COLOUR,
         background = Color(0xFF1C1C1C),
@@ -105,6 +137,7 @@ object Palettes {
     )
 
     fun of(scheme: Scheme, accentIndex: Int): Palette = when (scheme) {
+        Scheme.INK -> ink
         Scheme.COLOUR -> colour(eight.getOrElse(accentIndex) { blue })
         Scheme.MONO -> mono
         Scheme.GREEN -> green
