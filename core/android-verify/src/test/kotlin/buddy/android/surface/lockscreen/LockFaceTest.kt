@@ -178,4 +178,22 @@ class LockFaceTest {
         assertTrue(blinking.none { it < 4 || it > frames - 4 }, "blink at the seam: $blinking")
         assertEquals(blinking.last() - blinking.first() + 1, blinking.size, "more than one blink")
     }
+
+    @Test
+    fun `boot and lock put the face in the same square`() {
+        // The boot animation's 720 x 1600 frame: 300 px across, centred at 0.42 of the height.
+        val boot = InPlace.place(720f, 1600f)
+        assertEquals(300f, boot.right - boot.left, 0.01f)
+        assertEquals(boot.right - boot.left, boot.bottom - boot.top, 0.01f)
+        assertEquals(360f, (boot.left + boot.right) / 2f, 0.01f)
+        assertEquals(1600f * 0.42f, (boot.top + boot.bottom) / 2f, 0.01f)
+        // A phone with the same aspect at another density lands in the same spot, scaled.
+        val phone = InPlace.place(1080f, 2400f)
+        assertEquals(boot.left * 1.5f, phone.left, 0.01f)
+        assertEquals(boot.top * 1.5f, phone.top, 0.01f)
+        assertEquals(boot.right * 1.5f, phone.right, 0.01f)
+        // Sideways (always-on in landscape) the face still fits on screen.
+        val wide = InPlace.place(2400f, 1080f)
+        assertTrue(wide.top >= 0f && wide.bottom <= 1080f)
+    }
 }
