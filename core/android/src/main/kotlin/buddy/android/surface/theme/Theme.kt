@@ -15,7 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import app.buddy.R
 
-val LocalPalette = staticCompositionLocalOf { Palettes.colour() }
+val LocalPalette = staticCompositionLocalOf { Palettes.ink }
 
 /** buddy speaks in a serif. The interface acts in a sans. */
 object Type {
