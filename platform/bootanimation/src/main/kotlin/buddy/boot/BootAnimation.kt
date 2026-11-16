@@ -46,9 +46,9 @@ private const val WAKE_FRAMES = 28
 /** One breath, the same breath the lock screen takes. */
 private val LOOP_FRAMES = (InPlace.BREATH_MS * FPS / 1000).toInt()
 
-/** The face's size on screen, in pixels across, and where its centre sits. */
-private const val FACE = 300f
-private val CENTRE_Y = HEIGHT * 0.42f
+/** The face's square on the frame: the lock screen's placement too ([InPlace.place]). */
+private val PLACE = InPlace.place(WIDTH.toFloat(), HEIGHT.toFloat())
+private val FACE = PLACE.right - PLACE.left
 
 private val BLACK = Color(0, 0, 0)
 private val WHITE = Color(0xF2, 0xEF, 0xE9)
@@ -111,15 +111,14 @@ private fun loopFrame(frame: Int): BufferedImage = frame { g ->
 }
 
 /**
- * [RigCanvas] on Java2D: the rig's 40 x 40 face units mapped onto the frame, [FACE] pixels
- * across, centred at ([WIDTH] / 2, [CENTRE_Y]). The same calls the phone's painters answer,
+ * [RigCanvas] on Java2D: the rig's 40 x 40 face units mapped onto [PLACE], the square the
+ * lock screen draws the face in too. The same calls the phone's painters answer,
  * so this is the same face, not a drawing of it. No grain (spec: off on boot).
  */
 private class Java2DRig(private val g: Graphics2D) : RigCanvas {
     private val base: AffineTransform = AffineTransform().apply {
-        translate(WIDTH / 2.0, CENTRE_Y.toDouble())
+        translate(PLACE.left.toDouble(), PLACE.top.toDouble())
         scale(FACE / RigLayout.UNITS.toDouble(), FACE / RigLayout.UNITS.toDouble())
-        translate(-RigLayout.CENTRE.toDouble(), -RigLayout.CENTRE.toDouble())
     }
     private val stack = ArrayDeque<AffineTransform>()
     private var path = Path2D.Float()
