@@ -11,6 +11,10 @@ import android.util.AttributeSet
 import android.view.View
 import buddy.android.surface.creature.FacePainter
 import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.rig.PoseAnimator
+import buddy.android.surface.creature.rig.blinked
+import buddy.android.surface.creature.rig.expression
+import buddy.android.surface.creature.rig.pose
 import java.time.LocalTime
 import kotlin.math.sin
 import kotlin.random.Random
@@ -41,11 +45,14 @@ class BuddyFaceView @JvmOverloads constructor(
 
     private val painter = FacePainter()
     private val bounds = RectF()
+    private val face = PoseAnimator(Mood.RESTING.expression().pose)
+    private var lastFrameAt = 0L
 
     var mood: Mood = Mood.RESTING
         set(value) {
             if (field != value) {
                 field = value
+                face.animateTo(value.expression().pose)
                 invalidate()
             }
         }
@@ -135,21 +142,24 @@ class BuddyFaceView @JvmOverloads constructor(
             (height + size) / 2f,
         )
 
+        val dt = if (lastFrameAt == 0L) 0L else now - lastFrameAt
+        lastFrameAt = now
+        val pose = face.step(dt.toFloat()).blinked(1f - blink(now))
         painter.draw(
             canvas = canvas,
             bounds = bounds,
-            mood = mood,
+            pose = pose,
             bodyColor = faceColor,
             eyeColor = eyeColor,
-            blink = blink(now),
             breathe = breathe(now),
         )
 
         // Only ask for another frame while something is actually moving.
-        if (moving(now)) postInvalidateOnAnimation()
+        if (moving(now)) postInvalidateOnAnimation() else lastFrameAt = 0L
     }
 
     private fun moving(now: Long): Boolean = when {
+        !face.settled -> true
         mood == Mood.ASLEEP -> false
         blinkStartedAt != 0L -> true
         !lowPower -> true
