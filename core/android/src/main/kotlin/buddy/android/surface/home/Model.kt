@@ -92,5 +92,11 @@ data class SurfaceState(
     /** The ledger opens after the first unlock; until then there is nothing to show. */
     val locked: Boolean = false,
 ) {
-    val needsYou: Int get() = items.count { it is Decision || it is SuggestedReply || it is Hold || it is HandOver }
+    val needsYou: Int get() = items.count { it.needsYou }
+
+    /** The card needing you that the creature walks to: the first one in the chat, or null. */
+    val focusAnchorId: String? get() = items.firstOrNull { it.needsYou }?.id
 }
+
+/** Cards that wait on the user; each is a creature anchor under its id. */
+val ChatItem.needsYou: Boolean get() = this is Decision || this is SuggestedReply || this is Hold || this is HandOver

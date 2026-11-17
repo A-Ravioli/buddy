@@ -16,21 +16,46 @@ source on a host, so these are the screens the phone draws, rendered by the same
 <table>
 <tr>
 <td width="50%" align="center"><img src="docs/shots/wake.gif" width="260" alt="The first run: the whole screen is buddy's colour, two eyes appear, the ground comes in from the outside and leaves him as a blob in the middle"></td>
-<td width="50%" align="center"><img src="docs/shots/boot.gif" width="300" alt="Power-on: the strokes fade up shut on black, the body grows out behind them, the eyes open"></td>
+<td width="50%" align="center"><img src="docs/shots/boot.gif" width="300" alt="Power-on: the shut eyes fade up on black, the body grows out behind them, and the eyes open"></td>
 </tr>
 <tr>
 <td align="center"><b>The first run.</b> The whole screen is him. Two eyes open, the ground comes in from the outside, and what is left is a creature in the middle of the phone.</td>
-<td align="center"><b>Power-on.</b> The boot animation is drawn from the same geometry as the face, and ends on the frame the lock screen starts with.</td>
+<td align="center"><b>Power-on.</b> The boot animation is drawn by the same rig as the face, and ends on the frame the lock screen starts with.</td>
 </tr>
 </table>
+
+### He lives on the screen
+
+<table>
+<tr>
+<td width="33%" align="center"><img src="docs/shots/roam.gif" width="220" alt="The quiet home: buddy sets off across the empty screen, looks about and settles somewhere new"></td>
+<td width="33%" align="center"><img src="docs/shots/perch.gif" width="220" alt="The morning brief arrives needing you: buddy walks to the calendar card and perches on its corner, looking at it"></td>
+<td width="33%" align="center"><img src="docs/shots/toss.gif" width="220" alt="buddy is picked up and thrown: he bounces off the walls, lands with a squash and is dizzy for a moment"></td>
+</tr>
+<tr>
+<td align="center"><b>Quiet.</b> With nothing needing you he wanders, sits, looks about, and never sits on text or a button.</td>
+<td align="center"><b>Something needs you.</b> He walks to the card and perches on its corner, looking at it.</td>
+<td align="center"><b>Touch.</b> Tap him and he reacts; pick him up and he dangles; throw him and he lands, squashes, and is dizzy.</td>
+</tr>
+</table>
+
+![All sixteen of buddy's faces: eight moods and eight reactions](docs/shots/expressions.png)
+
+<p align="center"><img src="docs/shots/moods.gif" width="240" alt="buddy's face moving through every expression, each one easing into the next"></p>
+
+A face is a handful of shapes: two eyes, sometimes brows and a mouth, sometimes a mark
+above the head. Eight faces say what he is doing (resting, listening, working, done,
+needs you, holding, unsure, asleep); the other eight are reactions that pass in a second or
+two. Every change between them is eased, so nothing pops.
 
 ### The home is a conversation, not a grid
 
 ![The home: a morning brief with two decisions, the quiet state, and the timeline](docs/shots/home.png)
 
 Left: the morning brief — a calendar decision and a reply to a close contact, each one tap
-to resolve, and a count of what was handled without you. Middle: the usual state, which is
-nothing needing you. Right: everything buddy did, with an undo on each line.
+to resolve, and a count of what was handled without you; buddy is perched on the card that
+needs you. Middle: the usual state, which is nothing needing you. Right: everything buddy
+did, with an undo on each line.
 
 ### A locked phone says one thing
 
@@ -60,9 +85,11 @@ reading what is already on the phone.
 
 ### Three schemes
 
-![The same home screen in the many-colour, black and white, and green schemes](docs/shots/schemes.png)
+![The same home screen in the Ink, many-colour and green schemes](docs/shots/schemes.png)
 
-One colour per domain, so a blue card is always calendar and amber is always money.
+Ink is the default: black and white, cards as outlines, colour kept to one small dot per
+domain. The many-colour scheme gives each domain its colour everywhere, so a blue card is
+always calendar and amber is always money.
 
 <details>
 <summary>Rendering these yourself</summary>
@@ -71,9 +98,14 @@ One colour per domain, so a blue card is always calendar and amber is always mon
 ./gradlew -Pshots :core:android-shots:run --args="shots --frames"
 ```
 
-Writes every screen as a PNG, and with `--frames` the wake-up as a timestamped frame
-sequence. It renders the wake in real time, because the sequence uses delays as well as
-the frame clock, so that run takes about as long as the animation does.
+Writes every screen as a PNG into `core/android-shots/shots/`, every expression as one
+sheet, and the creature's motion (roam, perch, toss, moods) as frame sequences, then
+assembles the images on this page into `shots/docs/`; copy those into `docs/shots/`. The
+creature runs on a fixed seed and frame clock with scripted touches, so every run draws
+the same frames. With `--frames` it also renders the wake-up as a timestamped sequence for
+`wake.gif`; that one runs in real time, because the sequence uses delays as well as the
+frame clock, so the run takes about as long as the animation does. `boot.gif` is cut from
+the frames `:platform:bootanimation` packs.
 
 </details>
 

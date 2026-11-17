@@ -36,7 +36,7 @@ fun Card(content: @Composable () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(p.card)
+            .background(if (p.outlined) Color.Transparent else p.card)
             .border(1.dp, p.line, RoundedCornerShape(14.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -48,9 +48,11 @@ fun Card(content: @Composable () -> Unit) {
 fun SourceChip(domain: SurfaceDomain?, text: String) {
     val p = LocalPalette.current
     val colour = domain?.let { p.domain(it) } ?: p.muted
+    // Ink keeps the domain colour to the dot; the words stay grey.
+    val textColour = if (p.outlined) p.muted else colour
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (domain != null) Box(Modifier.size(8.dp).clip(CircleShape).background(colour))
-        BasicText(text, style = Type.chip.copy(color = colour))
+        BasicText(text, style = Type.chip.copy(color = textColour))
     }
 }
 
@@ -58,6 +60,8 @@ fun SourceChip(domain: SurfaceDomain?, text: String) {
 fun RowScope.Button(label: String, filled: Color?, onClick: () -> Unit) {
     val p = LocalPalette.current
     val shape = RoundedCornerShape(12.dp)
+    // Ink: every primary button is white with black text, whatever domain it acts in.
+    val filled = if (p.outlined && filled != null) p.bot else filled
     val base = Modifier
         .weight(1f)
         .height(44.dp)
@@ -104,6 +108,7 @@ fun HandOverCard(item: HandOver, onChoose: (open: Boolean) -> Unit) {
 fun SuggestedReplyCard(item: SuggestedReply, onChoose: (send: Boolean) -> Unit) {
     val p = LocalPalette.current
     val tint = p.domain(item.domain)
+    val bubble = if (p.outlined) p.userBubble else tint.copy(alpha = 0.16f).compositeOver(p.card)
     Card {
         SourceChip(item.domain, item.source)
         BasicText("“${item.quote}”", style = Type.quote.copy(color = p.text))
@@ -113,7 +118,7 @@ fun SuggestedReplyCard(item: SuggestedReply, onChoose: (send: Boolean) -> Unit) 
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(tint.copy(alpha = 0.16f).compositeOver(p.card))
+                    .background(bubble)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 BasicText(item.reply, style = Type.body.copy(color = p.text))
@@ -129,7 +134,7 @@ fun SuggestedReplyCard(item: SuggestedReply, onChoose: (send: Boolean) -> Unit) 
 @Composable
 fun HoldCard(item: Hold, onStop: () -> Unit, onNow: () -> Unit) {
     val p = LocalPalette.current
-    val tint = p.domain(item.domain)
+    val tint = if (p.outlined) p.text else p.domain(item.domain)
     Card {
         SourceChip(item.domain, item.source)
         BasicText(item.title, style = Type.cardTitle.copy(color = p.text))

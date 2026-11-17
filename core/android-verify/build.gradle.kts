@@ -90,7 +90,7 @@ dependencies {
 }
 
 // The app's own unit tests: anything in core/android that is free of Android and Compose,
-// which is where the rules worth pinning live (see FaceGeometryTest).
+// which is where the rules worth pinning live (see RigTest, CreatureBrainTest).
 tasks.test {
     useJUnitPlatform()
 }

@@ -1,0 +1,380 @@
+package buddy.android.surface.creature.stage
+
+import android.provider.Settings
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.brain.Behaviour
+import buddy.android.surface.creature.brain.CreatureBrain
+import buddy.android.surface.creature.brain.CreatureFrame
+import buddy.android.surface.creature.brain.Touch
+import buddy.android.surface.creature.brain.World
+import buddy.android.surface.creature.drawPose
+import buddy.android.surface.creature.rig.Expression
+import buddy.android.surface.creature.rig.PoseAnimator
+import buddy.android.surface.creature.rig.RigLayout
+import buddy.android.surface.creature.rig.isReaction
+import buddy.android.surface.creature.rig.pose
+import buddy.android.surface.theme.LocalPalette
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+import buddy.android.surface.creature.brain.Rect as BrainRect
+import androidx.compose.ui.geometry.Rect as UiRect
+
+/**
+ * Drives a stage from outside, for the shots tool: a fixed [seed] (brain and blinks) and,
+ * every frame, [onFrame] with the stage clock and the brain's frame, returning touches to
+ * feed it. A scripted stage never idles at a lower frame rate, so a run stepped on a fixed
+ * frame clock is the same every time. The app never passes one.
+ */
+class StageScript(
+    val seed: Long,
+    val onFrame: (clockMs: Long, frame: CreatureFrame) -> List<Touch> = { _, _ -> emptyList() },
+)
+
+/** The registry of the stage around this composable; null outside a stage, where tagging is a no-op. */
+val LocalCreatureRegistry = staticCompositionLocalOf<CreatureRegistry?> { null }
+
+/**
+ * One creature, free on top of [content]: it wanders, perches on the card that needs you,
+ * goes to the composer to listen, and can be tapped, picked up, thrown and held to talk.
+ *
+ * The content tells it about itself with [creatureAvoid], [creatureAnchor] and
+ * [creatureComposer]. Only the creature's own box takes touches; everything else reaches
+ * the content as before.
+ *
+ * @param active run the frame loop (the activity is resumed). Paused, nothing ticks.
+ * @param focusAnchorId the anchor of the card needing you, or null.
+ * @param onHoldStart / [onHoldEnd] a long press on the creature, i.e. hold to talk.
+ * @param showCreature false keeps the registry (so tagging works) but hides the creature,
+ *   for screens that choreograph their own buddy (onboarding).
+ */
+@Composable
+fun CreatureStage(
+    mood: Mood,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    focusAnchorId: String? = null,
+    onHoldStart: () -> Unit = {},
+    onHoldEnd: () -> Unit = {},
+    showCreature: Boolean = true,
+    size: Dp = CREATURE_SIZE,
+    grain: Boolean = false,
+    script: StageScript? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val registry = remember { CreatureRegistry() }
+    var bounds by remember { mutableStateOf<BrainRect?>(null) }
+
+    Box(
+        modifier.fillMaxSize().onGloballyPositioned {
+            val o = it.positionInRoot()
+            registry.originX = o.x
+            registry.originY = o.y
+        },
+    ) {
+        CompositionLocalProvider(LocalCreatureRegistry provides registry) { content() }
+
+        // The safe area: the screen less the system bars, in stage coordinates.
+        Box(
+            Modifier.fillMaxSize().systemBarsPadding().onGloballyPositioned {
+                val r = it.boundsInRoot()
+                bounds = BrainRect(r.left - registry.originX, r.top - registry.originY, r.right - registry.originX, r.bottom - registry.originY)
+            },
+        )
+
+        val b = bounds
+        if (showCreature && b != null && b.width > 0f && b.height > 0f) {
+            StageCreature(registry, b, mood, active, focusAnchorId, onHoldStart, onHoldEnd, size, grain, script)
+        }
+    }
+}
+
+@Composable
+private fun StageCreature(
+    registry: CreatureRegistry,
+    bounds: BrainRect,
+    mood: Mood,
+    active: Boolean,
+    focusAnchorId: String?,
+    onHoldStart: () -> Unit,
+    onHoldEnd: () -> Unit,
+    size: Dp,
+    grain: Boolean,
+    script: StageScript?,
+) {
+    val context = LocalContext.current
+    val sizePx = with(LocalDensity.current) { size.toPx() }
+    val half = sizePx / 2f
+    val radius = sizePx * RigLayout.BODY_RADIUS / RigLayout.UNITS
+    val p = LocalPalette.current
+
+    // Animator duration scale 0 is the system's "remove animations": park and hold still.
+    // Re-read on every resume, since it is changed in Settings while we are paused.
+    val reducedMotion = remember(active) { reducedMotion(context) }
+
+    val currentMood by rememberUpdatedState(mood)
+    val currentFocus by rememberUpdatedState(focusAnchorId)
+    val currentBounds by rememberUpdatedState(bounds)
+    val currentReduced by rememberUpdatedState(reducedMotion)
+    val holdStart by rememberUpdatedState(onHoldStart)
+    val holdEnd by rememberUpdatedState(onHoldEnd)
+
+    fun world() = World(
+        bounds = currentBounds,
+        radius = radius,
+        obstacles = registry.obstacles,
+        anchors = registry.anchors,
+        mood = currentMood,
+        focusAnchorId = currentFocus,
+        composerAnchor = registry.composer,
+        reducedMotion = currentReduced,
+    )
+
+    val brain = remember { CreatureBrain(world(), seed = script?.seed ?: System.nanoTime()) }
+    val startExpression = remember { brain.tick(0f).expression }
+    val animator = remember { PoseAnimator(startExpression.pose) }
+    val blinker = remember { Blinker(script?.seed ?: System.nanoTime()) }
+    var frame by remember { mutableStateOf(brain.tick(0f)) }
+    var pose by remember { mutableStateOf(startExpression.pose) }
+    var boxOrigin by remember { mutableStateOf(Offset.Zero) }
+    var ring by remember { mutableFloatStateOf(0f) }
+    val touching = remember { BooleanArray(1) }
+
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
+        var last = -1L
+        var clock = 0L
+        var shown: Expression = frame.expression
+        while (true) {
+            val busy = withFrameMillis { now ->
+                val dt = if (last < 0L) 0L else (now - last)
+                last = now
+                clock += dt
+                brain.update(world())
+                var f = brain.tick(dt.toFloat())
+                if (script != null) {
+                    val touches = script.onFrame(clock, f)
+                    if (touches.isNotEmpty()) {
+                        touches.forEach(brain::touch)
+                        f = brain.tick(0f)
+                    }
+                }
+                if (f.expression != shown) {
+                    shown = f.expression
+                    if (currentReduced) animator.snapTo(shown.pose) else animator.animateTo(shown.pose, react = shown.isReaction)
+                }
+                val animated = animator.step(dt.toFloat())
+                frame = f
+                ring = if (shown == Expression.LISTENING) (clock % RING_MS) / RING_MS.toFloat() else 0f
+                pose = if (currentReduced) stagePose(animated, f, 0L, 0f) else stagePose(animated, f, clock, blinker.lid(clock))
+                f.isMoving || !animator.settled || touching[0] || blinker.blinking(clock) || shown == Expression.LISTENING
+            }
+            // Nothing visible changing: breathe at ~10 fps, but wake in time for the next blink.
+            if (!busy && script == null) delay(minOf(IDLE_FRAME_MS, blinker.untilNext(clock).coerceAtLeast(1L)))
+        }
+    }
+
+    val f = frame
+    val moving = f.isMoving && f.behaviour in MOVING
+    val listening = f.expression == Expression.LISTENING
+    val label = "buddy, ${mood.label}"
+
+    Box(
+        Modifier
+            .offset { IntOffset((frame.x - half).roundToInt(), (frame.y - half).roundToInt()) }
+            .size(size)
+            .onPlaced { boxOrigin = it.positionInParent() }
+            .then(if (moving) Modifier.clearAndSetSemantics { } else Modifier.clearAndSetSemantics { contentDescription = label })
+            .pointerInput(brain) {
+                creatureGestures(
+                    brain = brain,
+                    toStage = { local -> local + boxOrigin },
+                    touching = touching,
+                    onHoldStart = { holdStart() },
+                    onHoldEnd = { holdEnd() },
+                )
+            },
+    ) {
+        Canvas(Modifier.size(size)) {
+            if (listening) {
+                drawCircle(p.bot.copy(alpha = 0.5f * (1f - ring)), radius = radius * (1f + 0.4f * ring))
+            }
+            drawPose(pose, p.bot, p.eye, grain = grain)
+        }
+    }
+}
+
+/**
+ * Tap, drag/fling and long-press on the creature's box, forwarded to the brain in stage
+ * coordinates. A long press is hold-to-talk: [onHoldStart] now, [onHoldEnd] on release
+ * (or if the gesture is cancelled, so the mic never stays open).
+ */
+private suspend fun PointerInputScope.creatureGestures(
+    brain: CreatureBrain,
+    toStage: (Offset) -> Offset,
+    touching: BooleanArray,
+    onHoldStart: () -> Unit,
+    onHoldEnd: () -> Unit,
+) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    down.consume()
+    val start = toStage(down.position)
+    val tracker = VelocityTracker()
+    tracker.addPosition(down.uptimeMillis, start)
+    brain.touch(Touch.Down(start.x, start.y))
+    touching[0] = true
+    var holding = false
+    try {
+        // Phase one: until it is a tap, a drag, or (on timeout) a long press.
+        var dragged = false
+        var last = start
+        val ended = withTimeoutOrNull<Boolean>(viewConfiguration.longPressTimeoutMillis) {
+            while (true) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull true
+                if (!change.pressed) {
+                    change.consume()
+                    return@withTimeoutOrNull true
+                }
+                last = toStage(change.position)
+                tracker.addPosition(change.uptimeMillis, last)
+                change.consume()
+                if ((last - start).getDistance() > viewConfiguration.touchSlop) {
+                    dragged = true
+                    brain.touch(Touch.Move(last.x, last.y))
+                    return@withTimeoutOrNull false
+                }
+            }
+            @Suppress("UNREACHABLE_CODE")
+            false
+        }
+        when {
+            dragged -> {
+                // Picked up: follow the finger until it lets go, then throw with its speed.
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) {
+                        change.consume()
+                        break
+                    }
+                    last = toStage(change.position)
+                    tracker.addPosition(change.uptimeMillis, last)
+                    change.consume()
+                    brain.touch(Touch.Move(last.x, last.y))
+                }
+                val v = tracker.calculateVelocity()
+                brain.touch(Touch.Up(v.x, v.y))
+            }
+            ended == true -> {
+                brain.touch(Touch.Tap(start.x, start.y))
+                brain.touch(Touch.Up(0f, 0f))
+            }
+            else -> {
+                // Held still past the long-press timeout: hold to talk.
+                brain.touch(Touch.LongPress(start.x, start.y))
+                holding = true
+                onHoldStart()
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    change.consume()
+                    if (!change.pressed) break
+                }
+                brain.touch(Touch.Up(0f, 0f))
+            }
+        }
+    } finally {
+        touching[0] = false
+        if (holding) onHoldEnd()
+    }
+}
+
+/** Marks this element as something the creature must never sit on (text, buttons, the header). */
+fun Modifier.creatureAvoid(): Modifier = composed {
+    val registry = LocalCreatureRegistry.current ?: return@composed Modifier
+    val key = remember { Any() }
+    DisposableEffect(registry, key) { onDispose { registry.remove(key) } }
+    Modifier.onGloballyPositioned { registry.setObstacle(key, it.boundsInRoot().toBrain()) }
+}
+
+/** Marks this element as a perch target named [id] (a card); it is an obstacle too. */
+fun Modifier.creatureAnchor(id: String): Modifier = composed {
+    val registry = LocalCreatureRegistry.current ?: return@composed Modifier
+    val key = remember { Any() }
+    DisposableEffect(registry, key) { onDispose { registry.remove(key) } }
+    Modifier.onGloballyPositioned { registry.setAnchor(key, id, it.boundsInRoot().toBrain()) }
+}
+
+/** Marks this element as the composer: where the creature goes to listen; an obstacle too. */
+fun Modifier.creatureComposer(): Modifier = composed {
+    val registry = LocalCreatureRegistry.current ?: return@composed Modifier
+    val key = remember { Any() }
+    DisposableEffect(registry, key) { onDispose { registry.remove(key) } }
+    Modifier.onGloballyPositioned { registry.setComposer(key, it.boundsInRoot().toBrain()) }
+}
+
+private fun UiRect.toBrain() = BrainRect(left, top, right, bottom)
+
+private fun reducedMotion(context: android.content.Context): Boolean = try {
+    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+} catch (_: Throwable) {
+    false
+}
+
+/** What the screen reader hears: the state mood, as words. */
+private val Mood.label: String
+    get() = when (this) {
+        Mood.RESTING -> "resting"
+        Mood.LISTENING -> "listening"
+        Mood.WORKING -> "working"
+        Mood.NEEDS_YOU -> "needs you"
+        Mood.DONE -> "done"
+        Mood.HOLDING -> "holding"
+        Mood.UNSURE -> "unsure"
+        Mood.ASLEEP -> "asleep"
+    }
+
+/** Behaviours where the creature is travelling, so it drops out of accessibility focus. */
+private val MOVING = setOf(Behaviour.WANDER, Behaviour.GO_TO, Behaviour.HELD, Behaviour.TOSSED, Behaviour.FOLLOW_FINGER, Behaviour.COME_TO_COMPOSER)
+
+/** The stage creature's size, from the ticket. */
+val CREATURE_SIZE = 72.dp
+private const val IDLE_FRAME_MS = 100L
+private const val RING_MS = 1600L
+

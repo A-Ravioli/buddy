@@ -17,6 +17,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import buddy.android.BuddyApp
+import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.stage.CreatureStage
 import buddy.android.surface.home.HomeScreen
 import buddy.android.surface.home.NetworkScreen
 import buddy.android.surface.home.PlaygroundScreen
@@ -32,11 +34,15 @@ import java.util.Locale
  * The home screen of the phone. There is nothing behind it.
  *
  * First run: buddy wakes up and walks the user through moving in. After that: the chat,
- * with the creature on the chin as the mic. Long-press the wordmark for the playground.
+ * with the creature roaming on a [CreatureStage] over every screen; hold it to talk.
+ * Long-press the wordmark for the playground.
  */
 class SurfaceActivity : ComponentActivity() {
     private lateinit var prefs: SurfacePrefs
     private var recognizer: SpeechRecognizer? = null
+
+    /** The stage's frame loop runs only while this is true (resumed, on screen). */
+    private val resumed = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,14 +56,18 @@ class SurfaceActivity : ComponentActivity() {
                 // the walk-through carries the Wi-Fi and lock steps (see SetupController).
                 val needsSetup = remember { Provisioning.needsSetup(this) }
                 BuddyTheme(Palettes.mono) {
-                    Onboarding(
-                        onFinished = {
-                            prefs.onboarded = true
-                            onboarded = true
-                            SurfaceStore.refresh()
-                        },
-                        includeSetup = needsSetup,
-                    )
+                    // Onboarding choreographs its own buddy step by step, so the stage is
+                    // there (its obstacles register) but keeps its creature hidden: one face.
+                    CreatureStage(mood = Mood.RESTING, active = resumed.value, showCreature = false) {
+                        Onboarding(
+                            onFinished = {
+                                prefs.onboarded = true
+                                onboarded = true
+                                SurfaceStore.refresh()
+                            },
+                            includeSetup = needsSetup,
+                        )
+                    }
                 }
             } else {
                 BuddyTheme(Palettes.of(prefs.scheme, prefs.accentIndex)) { Surface() }
@@ -67,12 +77,14 @@ class SurfaceActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed.value = true
         SurfaceStore.onScreen = true
         SurfaceStore.refresh()
     }
 
     override fun onPause() {
         SurfaceStore.onScreen = false
+        resumed.value = false
         super.onPause()
     }
 
@@ -104,6 +116,21 @@ class SurfaceActivity : ComponentActivity() {
             if (asked != null) SurfaceStore.asked.value = null
         }
 
+        // One creature for every screen, so it keeps its place and mood across them. It only
+        // walks to a card on home, where the cards are.
+        CreatureStage(
+            mood = if (state.locked) Mood.ASLEEP else mood,
+            active = resumed.value,
+            focusAnchorId = if (screen == Screen.HOME) state.focusAnchorId else null,
+            onHoldStart = { SurfaceStore.holdStart(); startListening() },
+            onHoldEnd = { stopListening(); SurfaceStore.holdEnd() },
+        ) {
+            SurfaceScreen(screen, state, mood, prefill) { screen = it }
+        }
+    }
+
+    @Composable
+    private fun SurfaceScreen(screen: Screen, state: buddy.android.surface.home.SurfaceState, mood: Mood, prefill: String, go: (Screen) -> Unit) {
         when (screen) {
             Screen.HOME -> HomeScreen(
                 state = state,
@@ -112,16 +139,14 @@ class SurfaceActivity : ComponentActivity() {
                 onPrefillConsumed = { SurfaceStore.prefill.value = "" },
                 onResolve = SurfaceStore::resolve,
                 onFix = SurfaceStore::undo,
-                onHoldStart = { SurfaceStore.holdStart(); startListening() },
-                onHoldEnd = { stopListening(); SurfaceStore.holdEnd() },
                 onSend = SurfaceStore::say,
-                onTimeline = { screen = Screen.TIMELINE },
-                onPlayground = { screen = Screen.PLAYGROUND },
+                onTimeline = { go(Screen.TIMELINE) },
+                onPlayground = { go(Screen.PLAYGROUND) },
             )
-            Screen.TIMELINE -> TimelineScreen(state.timeline, onBack = { screen = Screen.HOME }, onUndo = SurfaceStore::undo)
-            Screen.NETWORK -> NetworkScreen(onBack = { screen = Screen.HOME })
+            Screen.TIMELINE -> TimelineScreen(state.timeline, onBack = { go(Screen.HOME) }, onUndo = SurfaceStore::undo)
+            Screen.NETWORK -> NetworkScreen(onBack = { go(Screen.HOME) })
             Screen.PLAYGROUND -> PlaygroundScreen(
-                onBack = { screen = Screen.HOME },
+                onBack = { go(Screen.HOME) },
                 onRawTimeline = { startActivity(Intent(this, TimelineActivity::class.java)) },
             )
         }

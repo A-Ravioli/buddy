@@ -42,6 +42,9 @@ here as they come up, with the phase they block.
 | Loss of the device exposes the ledger | High | Ledger encrypted with a key in the hardware keystore, bound to the lock credential. |
 | Regulatory exposure (call recording, automated messaging) | Medium | Jurisdiction-aware defaults. Calls are transcribed on-device only with consent prompts where required. |
 | The user stops trusting the brief and starts checking apps again | Product-critical | The brief must be complete, honest about what it did, and never bury an item the user cares about. Missed-critical is a zero-tolerance metric. |
+| The living creature's cost on a real phone | Medium | Verified only on a host (JVM tests, Robolectric shots, the boot zip): never measured on a device. The stage redraws every frame while he moves, and grain (off by default, `CreatureStage(grain = …)`) adds a per-frame shader. Mitigation: grain is never drawn on the lock screen or boot, and the always-on display uses `BuddyFaceView`'s `lowPower` (no breathing, rare blinks). Measure frame time and battery on the phone before Phase 4 ships; drop grain first if it costs. |
+| Touch on the creature feels wrong in the hand | Medium | Tap, hold, drag and fling are scripted in the shots, not felt: slop thresholds, the fling velocity scale, how long a hold takes to become talk, and whether he ever gets in the way of a thumb aimed at a card can only be judged on the device. The constants live in `creature/brain/` and `creature/stage/`; tune them there. |
+| The lock screen face on the real SystemUI | Medium | `vendor-face.sh` copies the rig into SystemUI, but it has not been run against the platform tree since the rig replaced the old face. Both now place him with `InPlace.place`, so the boot-to-lock seam should be still; that is pinned by tests, not seen. Run `vendor-face.sh --check` and a cold boot on the phone and look at the seam. |
 
 ## Things that would change the plan
 

@@ -49,11 +49,10 @@ snapshot types and a call to `Ingest.submit`.
 | `ui/Activities.kt` | The raw event timeline (debug, reached from the playground) and the role-required stub activities |
 | `surface/SurfaceActivity.kt` | The home. First run: the wake-up and the walk-through. After: the chat. Hold the creature to talk |
 | `surface/SurfaceStore.kt` | Builds what the screen shows from the ledger and the last plan; sends decisions to the executor |
-| `surface/creature/` | buddy: a circle and two strokes, eight moods, five gazes, animated between states |
+| `surface/creature/` | buddy, the living creature. `rig/` is the face as data (`Pose`: body, eyes, brows, mouth, accent; `Expression`: eight moods and eight reactions; `RigDraw`, the one drawing of it), pure Kotlin so the boot animation and the lock screen share it. `brain/` decides where he goes and what he does (roam, perch on the card that needs you, come to the composer, tap, drag, toss); `stage/` is the Compose overlay he lives on, which keeps him off text and buttons. `Creature.kt` and `RigPainter.kt` draw him in Compose, `FacePainter.kt` with android.graphics |
 | `surface/onboarding/` | The wake sequence, the one-phrase steps, and the bootstrap that infers the profile while they run |
 | `surface/setup/` | What a setup wizard would do, since buddy replaces it: joining Wi-Fi, setting the first lock credential, and marking the device provisioned |
 | `surface/lockscreen/` | buddy's face as a plain View for SystemUI to host, the settings channel it reads his mood from, the secure settings that strip the lock screen back to it, and the chrome buddy turns off |
-| `creature/FaceGeometry.kt` | The one definition of where the two strokes go. The Compose creature and the lock screen View both read it, so they cannot drift |
 | `surface/home/` | Cards for decisions, replies, holds, recalls, handled counts and receipts; the quiet state; the timeline; the network picker; the playground |
 | `surface/theme/` | Three schemes (colour, black and white, green), one colour per domain, the two bundled typefaces (OFL) |
 | `device/Torch.kt` | The torch, which buddy holds now that the quick settings panel is gone |

@@ -3,6 +3,7 @@ package buddy.android.surface.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import buddy.android.surface.onboarding.WifiPicker
 import buddy.android.surface.setup.WifiJoiner
+import buddy.android.surface.creature.stage.creatureAvoid
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Type
 
@@ -51,7 +53,7 @@ fun NetworkScreen(onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).creatureAvoid(), verticalAlignment = Alignment.CenterVertically) {
             BasicText(
                 "‹",
                 style = Type.display.copy(color = p.text),
@@ -66,7 +68,9 @@ fun NetworkScreen(onBack: () -> Unit) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
-            WifiPicker(networks = networks, state = state, onJoin = { ssid, password -> joiner.join(ssid, password) })
+            Box(Modifier.creatureAvoid()) {
+                WifiPicker(networks = networks, state = state, onJoin = { ssid, password -> joiner.join(ssid, password) })
+            }
         }
     }
 }

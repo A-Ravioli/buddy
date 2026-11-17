@@ -20,7 +20,7 @@ class SurfacePrefs(context: Context) {
         set(v) = p.edit().putBoolean("onboarded", v).apply()
 
     var scheme: Scheme
-        get() = runCatching { Scheme.valueOf(p.getString("scheme", null) ?: "") }.getOrDefault(Scheme.COLOUR)
+        get() = runCatching { Scheme.valueOf(p.getString("scheme", null) ?: "") }.getOrDefault(Scheme.INK)
         set(v) = p.edit().putString("scheme", v.name).apply()
 
     var accentIndex: Int
