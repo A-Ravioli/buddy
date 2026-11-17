@@ -1,7 +1,7 @@
 package buddy.android.surface.creature
 
 /**
- * What buddy is doing. The eyes are the only thing that changes; see [eyeSpec].
+ * What buddy is doing. Each mood has a face in the rig (`rig/Expression.kt`).
  * Each mood maps to something the product actually does, never to a decorative emotion.
  */
 enum class Mood {
@@ -26,55 +26,7 @@ enum class Mood {
 /** Where buddy is looking. Only applied on moods that leave the eyes free. */
 enum class Gaze { AHEAD, UP, DOWN, LEFT, RIGHT }
 
-/**
- * Eye geometry in a 40 x 40 face space. Bars are centred at x = 14.5 and 25.5, y = 19.
- * [tiltLeft] and [tiltRight] are degrees, clockwise positive, so `/ \` (leaning in) is
- * a positive left tilt and a negative right tilt.
- */
-data class EyeSpec(
-    val tiltLeft: Float,
-    val tiltRight: Float,
-    val width: Float,
-    val height: Float,
-    val dx: Float,
-    val dy: Float,
-    /** 0 is a bar, 1 is the happy arc. */
-    val arc: Float,
-) {
-    companion object {
-        val rest = EyeSpec(0f, 0f, 5f, 12f, 0f, 0f, 0f)
-    }
-}
-
-fun eyeSpec(mood: Mood, gaze: Gaze = Gaze.AHEAD): EyeSpec = when (mood) {
-    Mood.LISTENING -> EyeSpec(18f, -18f, 5f, 15f, 0f, 0f, 0f)
-    Mood.WORKING -> EyeSpec(-16f, -16f, 5f, 12f, 1.5f, 0f, 0f)
-    Mood.NEEDS_YOU -> EyeSpec(24f, -24f, 5f, 14f, 0f, 0f, 0f)
-    Mood.DONE -> EyeSpec(0f, 0f, 5f, 12f, 0f, 0f, 1f)
-    Mood.HOLDING -> EyeSpec(0f, 0f, 5f, 10f, 0f, 4f, 0f)
-    Mood.UNSURE -> EyeSpec(-14f, 14f, 5f, 12f, 0f, 0f, 0f)
-    Mood.ASLEEP -> EyeSpec(0f, 0f, 9f, 4f, 0f, 1f, 0f)
-    Mood.RESTING -> when (gaze) {
-        Gaze.AHEAD -> EyeSpec.rest
-        Gaze.UP -> EyeSpec(10f, -10f, 5f, 13f, 0f, -1.5f, 0f)
-        Gaze.DOWN -> EyeSpec(0f, 0f, 5f, 11f, 0f, 3f, 0f)
-        Gaze.LEFT -> EyeSpec(16f, 16f, 5f, 12f, -1.5f, 0f, 0f)
-        Gaze.RIGHT -> EyeSpec(-16f, -16f, 5f, 12f, 1.5f, 0f, 0f)
-    }
-}
-
-/** The mood's ambient motion, on top of the geometry. */
-enum class Motion { NONE, BREATHE, DRIFT, BOB }
-
-val Mood.motion: Motion
-    get() = when (this) {
-        Mood.RESTING -> Motion.BREATHE
-        Mood.WORKING -> Motion.DRIFT
-        Mood.NEEDS_YOU -> Motion.BOB
-        else -> Motion.NONE
-    }
-
-/** How much the glow behind the face should show, 0 to 1. The only mood channel. */
+/** How much the glow behind the face should show, 0 to 1. Read by the app creature and, for NEEDS_YOU only, the lock screen. */
 val Mood.glow: Float
     get() = when (this) {
         Mood.RESTING -> 0.18f

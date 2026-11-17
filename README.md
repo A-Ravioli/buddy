@@ -16,11 +16,11 @@ source on a host, so these are the screens the phone draws, rendered by the same
 <table>
 <tr>
 <td width="50%" align="center"><img src="docs/shots/wake.gif" width="260" alt="The first run: the whole screen is buddy's colour, two eyes appear, the ground comes in from the outside and leaves him as a blob in the middle"></td>
-<td width="50%" align="center"><img src="docs/shots/boot.gif" width="300" alt="Power-on: the strokes fade up shut on black, the body grows out behind them, the eyes open"></td>
+<td width="50%" align="center"><img src="docs/shots/boot.gif" width="300" alt="Power-on: the shut eyes fade up on black, the body grows out behind them, and the eyes open"></td>
 </tr>
 <tr>
 <td align="center"><b>The first run.</b> The whole screen is him. Two eyes open, the ground comes in from the outside, and what is left is a creature in the middle of the phone.</td>
-<td align="center"><b>Power-on.</b> The boot animation is drawn from the same geometry as the face, and ends on the frame the lock screen starts with.</td>
+<td align="center"><b>Power-on.</b> The boot animation is drawn by the same rig as the face, and ends on the frame the lock screen starts with.</td>
 </tr>
 </table>
 

@@ -1,7 +1,7 @@
 package buddy.android.surface.creature.rig
 
 /*
- * The creature's face as data, in the same 40 x 40 face space the old FaceGeometry used.
+ * The creature's face as data, in a 40 x 40 face space.
  *
  * Pure Kotlin, no Android and no Compose: the app's Compose painter, the lock screen's
  * Canvas view and the boot animation all compile this package and read only [Pose]

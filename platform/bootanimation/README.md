@@ -18,7 +18,7 @@ Two parts, which is the format surfaceflinger reads from `desc.txt`:
 
 | Part | Plays | What |
 |---|---|---|
-| `part0` | once | Black. The shut strokes fade up, the body grows out behind them, the eyes open (shut lines cross-fade into the resting bars). |
+| `part0` | once | Black. The shut eyes fade up, the body grows out behind them, the eyes open (`InPlace.SHUT` eases into the resting pose, `InPlace.AWAKE`). |
 | `part1` | loops | One breath (`InPlace.BREATH_MS`, the lock screen's breath) with one blink, until the system is up. |
 
 It ends on the same frame the lock screen begins with — the resting pose,
