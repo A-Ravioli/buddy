@@ -18,9 +18,7 @@ SRC="$BUDDY_SRC/core/android/src/main/kotlin/buddy/android/surface"
 DEST="$BUDDY_TREE/frameworks/base/packages/SystemUI/src/com/android/systemui/buddy"
 PACKAGE="com.android.systemui.buddy"
 
-# The rig is the face (pure Kotlin); FacePainter draws it with android.graphics. The old
-# FaceGeometry is not needed by the lock screen and would clash with the rig's Eye class
-# once everything shares one package.
+# The rig is the face (pure Kotlin); FacePainter draws it with android.graphics.
 FILES=(
     "creature/CreatureState.kt"
     "creature/rig/Pose.kt"
