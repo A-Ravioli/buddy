@@ -140,7 +140,7 @@ private val POSES: Map<Expression, Pose> = mapOf(
     Expression.CURIOUS to pose(
         bar(12f) to bar(13.5f),
         body = Body(radius = 18f, lean = 7f),
-        brows = Brow(0.4f, 1f, 0f, 6f) to Brow(1f, -2.5f, -10f, 7f, 0.4f),
+        brows = Brow(0.4f, 1f, 0f, 6f) to Brow(1f, -2.5f, -10f, 4.5f, 0.4f),
         gazeX = 0.6f,
         gazeY = -0.3f,
     ),

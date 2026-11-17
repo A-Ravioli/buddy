@@ -27,7 +27,15 @@ dependencies {
     implementation("org.jetbrains.compose.foundation:foundation-desktop:$cmp")
     implementation("org.jetbrains.compose.ui:ui-desktop:$cmp")
     implementation("org.jetbrains.compose.animation:animation-desktop:$cmp")
-    implementation("org.jetbrains.compose.desktop:desktop-jvm-linux-x64:$cmp")
+    // Skia's native library for the host this runs on.
+    val os = System.getProperty("os.name").lowercase()
+    val arm = System.getProperty("os.arch").let { it == "aarch64" || it == "arm64" }
+    val host = when {
+        "mac" in os -> if (arm) "macos-arm64" else "macos-x64"
+        "windows" in os -> "windows-x64"
+        else -> if (arm) "linux-arm64" else "linux-x64"
+    }
+    implementation("org.jetbrains.compose.desktop:desktop-jvm-$host:$cmp")
     implementation(libs.kotlinx.coroutines.core)
 }
 application {

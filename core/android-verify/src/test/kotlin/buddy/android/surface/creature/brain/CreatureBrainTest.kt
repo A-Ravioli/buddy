@@ -177,6 +177,44 @@ class CreatureBrainTest {
     }
 
     @Test
+    fun `a toss that lands on a card settles there`() {
+        val card = Rect(140f, 1600f, 940f, 1900f)
+        val b = brain(World(bounds, radius, obstacles = listOf(card)), 7L, 540f, 1200f)
+        b.run(100f)
+        b.touch(Touch.Down(b.x, b.y))
+        b.touch(Touch.Move(b.x, b.y - 100f))
+        b.run(300f)
+        b.touch(Touch.Up(0f, 2600f))
+        var t = 0f
+        var f = b.tick(frameMs)
+        while (f.behaviour == Behaviour.TOSSED && t < 6_000f) { f = b.tick(frameMs); t += frameMs }
+        assertTrue(t < 3_000f, "took ${t}ms to settle")
+        assertTrue(abs(f.y + radius - card.top) < 3f, "sits on the card: y=${f.y}")
+        assertEquals(Expression.DIZZY, f.expression)
+    }
+
+    @Test
+    fun `a crowded card still gets perched on, clear of what is above it`() {
+        val headline = Rect(40f, 820f, 1040f, 990f)
+        val card = Rect(40f, 1010f, 1040f, 1400f)
+        val next = Rect(40f, 1424f, 1040f, 1800f)
+        val obstacles = listOf(headline, card, next)
+        val w = World(bounds, radius, obstacles = obstacles, anchors = mapOf("card" to card))
+        val b = brain(w, 3L)
+        b.tick(frameMs)
+        b.update(w.copy(mood = Mood.NEEDS_YOU, focusAnchorId = "card"))
+        var t = 0f
+        var f = b.tick(0f)
+        while (t < 5_000f && f.behaviour != Behaviour.PERCH) { f = b.tick(frameMs); t += frameMs }
+        assertEquals(Behaviour.PERCH, f.behaviour, "still ${f.behaviour} at (${f.x}, ${f.y})")
+        val later = b.run(3_000f)
+        assertEquals(Behaviour.PERCH, later.behaviour)
+        assertEquals(null, overlapsAny(later, listOf(headline, next)), "perched on top of something else")
+        assertTrue(later.x > card.centerX && abs(later.y - card.top) < radius, "on the card's top-right corner: (${later.x}, ${later.y})")
+        assertTrue(later.x + radius <= card.right + 0.5f, "hangs past the card: ${later.x}")
+    }
+
+    @Test
     fun `reduced motion parks bottom centre and follows the mood`() {
         for (mood in Mood.entries) {
             val w = World(bounds, radius, mood = mood, reducedMotion = true, anchors = mapOf("c" to Rect(0f, 0f, 100f, 100f)), focusAnchorId = "c")

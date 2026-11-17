@@ -199,7 +199,8 @@ class CreatureBrain(
     private fun decide() {
         if (touchOwned) return
         if (behaviour == Behaviour.PARKED) enterIdle()
-        if (!hopping) ensureFree()
+        // Perched is the one place it may touch something: its own card (and see perchPoint).
+        if (!hopping && behaviour != Behaviour.PERCH) ensureFree()
         val mood = world.mood
         val focus = world.focusAnchorId?.let { world.anchors[it] }
         when {
@@ -355,6 +356,16 @@ class CreatureBrain(
         keepInBounds(bounce = true)
         for (o in world.obstacles) collide(o)
         keepInBounds(bounce = true)
+        // Resting on top of something: collide() leaves a contact gap, so the body only
+        // touches every few substeps and gravity builds speed in between. Sit it on the top
+        // and count it as on the ground, or a landing on a card or the composer never settles.
+        if (abs(vy) < SETTLE_SPEED * 2f) {
+            world.obstacles.firstOrNull { restingOn(it) }?.let { o ->
+                grounded = true
+                y = o.top - r - CONTACT_GAP
+                vy = 0f
+            }
+        }
         if (grounded) vx *= exp(-FLOOR_FRICTION * h)
         val speed = hypot(vx, vy)
         settleMs = if (grounded && speed < SETTLE_SPEED) settleMs + h * 1000f else 0f
@@ -418,7 +429,9 @@ class CreatureBrain(
         val scale = if (stepLen > before) before / stepLen else 1f
         tryMove(vx * h * scale, vy * h * scale)
         val after = hypot(goalX - x, goalY - y)
-        stuckMs = if (before - after < speed * h * 0.05f) stuckMs + h * 1000f else 0f
+        // Stuck unless it made a quarter of the progress it asked for: pressed against a card
+        // it jitters by fractions of a pixel, which must not count as getting anywhere.
+        stuckMs = if (before - after < speed * slow * h * 0.25f) stuckMs + h * 1000f else 0f
         return after < ARRIVE_PX
     }
 
@@ -565,11 +578,32 @@ class CreatureBrain(
         squashVel = max(squashVel, 0f)
     }
 
+    /** Sitting on [o]'s top: over it, and its bottom within a couple of pixels of the top edge. */
+    private fun restingOn(o: Rect): Boolean =
+        x >= o.left && x <= o.right && y < o.top && o.top - (y + r) <= CONTACT_GAP * 4f
+
     private fun focusRect(): Rect? = world.focusAnchorId?.let { world.anchors[it] }
 
-    /** On the card's top-right corner: sitting on its top edge, a little in from the corner. */
-    private fun perchPoint(a: Rect): Pair<Float, Float> =
-        inner.clampX(a.right - r * 0.6f) to inner.clampY(a.top - r - CONTACT_GAP)
+    /**
+     * On the card's top-right corner: sitting on its top edge, a little in from the corner.
+     * When something sits right above the card (a list of cards, a headline), there is no
+     * room for that, so it settles lower on the corner, as far out to the right as the
+     * screen allows and only as far down as it must to stay off everything but its card.
+     */
+    private fun perchPoint(a: Rect): Pair<Float, Float> {
+        val px = inner.clampX(a.right - r * 0.6f)
+        val py = inner.clampY(a.top - r - CONTACT_GAP)
+        if (clearOfAllBut(a, px, py)) return px to py
+        // The whole body over the card, never hanging past it (or off the screen).
+        val cx = inner.clampX(a.right - r)
+        var cy = py
+        val lowest = inner.clampY(a.top + r * PERCH_SINK)
+        while (cy < lowest && !clearOfAllBut(a, cx, cy)) cy += 1f
+        return cx to min(cy, lowest)
+    }
+
+    private fun clearOfAllBut(a: Rect, px: Float, py: Float) =
+        world.obstacles.none { it != a && it.overlapsCircle(px, py, r) }
 
     private fun onCreature(px: Float, py: Float) = hypot(px - x, py - y) <= r * GRAB_REACH
 
@@ -698,6 +732,8 @@ class CreatureBrain(
         private const val TARGET_TRIES = 30
         private const val PEEK_CHANCE = 0.25f
         private const val CONTACT_GAP = 0.5f
+        /** How far below the card's top edge a crowded perch may sit, in radii. */
+        private const val PERCH_SINK = 1f
         private const val DANGLE = 0.6f
         private const val HELD_K = 220f
         private val HELD_C = 2f * sqrt(HELD_K) * 0.35f

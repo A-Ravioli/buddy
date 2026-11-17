@@ -28,7 +28,7 @@ import buddy.android.surface.home.SurfaceState
 import buddy.android.surface.home.TimelineEntry
 import buddy.android.surface.home.TimelineScreen
 import buddy.android.surface.onboarding.FeatureContext
-import buddy.android.surface.onboarding.Onboarding
+import buddy.android.surface.onboarding.WakeScreen
 import buddy.android.surface.onboarding.StepStage
 import buddy.android.surface.onboarding.steps
 import buddy.android.surface.setup.Network
@@ -41,7 +41,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Brush
 import buddy.android.surface.creature.CreatureCanvas
@@ -65,6 +65,10 @@ fun main(args: Array<String>) {
     val ctx: Context = object : ContextWrapper(null) {
         override fun getApplicationContext(): Context = this
         override fun getFilesDir(): File = File(out, "files").apply { mkdirs() }
+        // No system services on a host: setup's Wi-Fi joiner asks for some as the
+        // walk-through starts, and gets none, as on a phone without them.
+        override fun getSystemServiceName(serviceClass: Class<*>): String? = null
+        override fun getSystemService(name: String): Any? = null
     }
     val morning = SurfaceState(
         status = "brief 7:30",
@@ -165,7 +169,7 @@ fun main(args: Array<String>) {
         s.clocked.advance(1_500L)
         val a = s.clocked.record(500L)
         s.toss(dx = -30f, dy = -220f, vx = 1500f, vy = -2100f)
-        a + s.clocked.record(5_000L)
+        a + s.clocked.record(6_000L)
     }
     val moods = moodCycle(ctx)
     for ((name, frames) in listOf("roam" to roam, "perch" to perch, "toss" to toss, "moods" to moods)) {
@@ -174,9 +178,10 @@ fun main(args: Array<String>) {
     }
 
     // The wake-up, sampled over real time: the effect uses delays, the animations use the frame clock.
+    // Just the wake: the walk-through after it starts setup, which needs a phone.
     run {
         val scene = ImageComposeScene(width = 780, height = 1688, density = Density(2f)) {
-            CompositionLocalProvider(LocalContext provides ctx) { BuddyTheme(Palettes.mono) { Onboarding(onFinished = {}) } }
+            CompositionLocalProvider(LocalContext provides ctx) { BuddyTheme(Palettes.mono) { WakeScreen(onDone = {}) } }
         }
         val start = System.nanoTime()
         val wanted = sortedMapOf(400L to "a", 1500L to "b", 2900L to "c", 4400L to "d")
@@ -207,7 +212,7 @@ fun main(args: Array<String>) {
         // third of what a still does, which is the difference between a sequence at 9 and
         // at 25 a second. The animation is shown small anyway.
         val scene = ImageComposeScene(width = 390, height = 844, density = Density(1f)) {
-            CompositionLocalProvider(LocalContext provides ctx) { BuddyTheme(Palettes.mono) { Onboarding(onFinished = {}) } }
+            CompositionLocalProvider(LocalContext provides ctx) { BuddyTheme(Palettes.mono) { WakeScreen(onDone = {}) } }
         }
         val start = System.nanoTime()
         var i = 0
@@ -229,8 +234,8 @@ fun main(args: Array<String>) {
     }
 
     // The lock screen (patch 0015): what a locked phone shows once SystemUI hosts
-    // BuddyFaceView. The view draws InPlace.pose(mood) full bleed at the shorter side, with
-    // the glow for NEEDS_YOU; this draws the same pose and glow in the same place.
+    // BuddyFaceView. The view draws InPlace.pose(mood) in InPlace.place (where the boot
+    // animation ends), with the glow for NEEDS_YOU; this draws the same pose and glow there.
     for ((name, mood) in listOf(
         "30-lock-resting" to Mood.RESTING,
         "31-lock-needs-you" to Mood.NEEDS_YOU,
@@ -310,25 +315,29 @@ private const val SEED = 7L
 
 @Composable
 private fun LockFaceShot(mood: Mood) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-        val side = minOf(maxWidth, maxHeight)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        // Where BuddyFaceView puts the face: the boot animation's placement, in dp here.
+        val place = InPlace.place(maxWidth.value, maxHeight.value)
+        val side = (place.right - place.left).dp
         val glow = InPlace.glow(mood)
         if (glow > 0f) {
             // BuddyFaceView's glow: solid to the body's edge, out to 1.6 times its radius.
-            Canvas(Modifier.size(side)) {
-                val edge = size.minDimension * RigLayout.BODY_RADIUS / RigLayout.UNITS
+            Canvas(Modifier.fillMaxSize()) {
+                val c = androidx.compose.ui.geometry.Offset((place.left + place.right) / 2f * density, (place.top + place.bottom) / 2f * density)
+                val edge = side.toPx() * RigLayout.BODY_RADIUS / RigLayout.UNITS
                 val outer = edge * 1.6f
                 drawCircle(
                     Brush.radialGradient(
                         0f to Color.White, edge / outer to Color.White, 1f to Color.White.copy(alpha = 0f),
-                        center = center, radius = outer,
+                        center = c, radius = outer,
                     ),
                     radius = outer,
+                    center = c,
                     alpha = glow,
                 )
             }
         }
-        CreatureCanvas(InPlace.pose(mood), size = side)
+        CreatureCanvas(InPlace.pose(mood), modifier = Modifier.offset(place.left.dp, place.top.dp), size = side)
     }
 }
 
