@@ -213,6 +213,10 @@ fun main(args: Array<String>) {
     row("lock", 360, "30-lock-resting", "31-lock-needs-you", "32-lock-quiet-hours")
     row("call", 360, "40-call-ringing-light", "41-call-active-light")
     row("onboarding", 300, "200-onboarding-hi-light", "203-onboarding-wifi-light", "208-onboarding-apps-light", "211-onboarding-trust-light")
+    row("onboarding-more", 300, "204-onboarding-pin-light", "206-onboarding-people-light", "209-onboarding-voice-light", "212-onboarding-quiet-hours-light")
+    row("dark-more", 300, "05-chat-dark", "07-working-dark", "40-call-ringing-dark", "208-onboarding-apps-dark")
+    nameplate(ctx).writePng(File(docs, "wordmark.png"))
+    family(ctx).writePng(File(docs, "companions.png"))
     sheet.scaledTo(880).writePng(File(docs, "expressions.png"))
     if (!stills) motion(ctx, docs, home(quiet, Mood.RESTING), home(morning, Mood.NEEDS_YOU), morning.focusAnchorId)
 }

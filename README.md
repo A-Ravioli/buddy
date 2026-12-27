@@ -1,5 +1,7 @@
 # buddy
 
+<p align="center"><img src="docs/shots/wordmark.png" width="640" alt="Buddy, with the orange creature standing in for the u, over the line Someone's on it"></p>
+
 **The phone you never have to look at.**
 
 buddy is an agent-first version of Android. Instead of a grid of apps that each demand
@@ -35,8 +37,9 @@ waiting. Right: talking to him.
 
 ![Watching you type, listening, working, done](docs/shots/talking.png)
 
-He watches the words as you type them. Hold him or the microphone and he listens. He turns
-while he works, eyes down on the job, and a tick means it is done.
+He watches the words as you type them. Hold him or the microphone and he listens until you
+let go; tap the microphone and he listens until you stop. He turns while he works, eyes down
+on the job, and a tick means it is done. If he heard nothing, there is no tick.
 
 ### Two eyes and a soft body
 
@@ -63,11 +66,14 @@ in a second or two. Every change between them is eased, so nothing pops.
 
 ### He has company
 
-![Everything buddy did, each with the companion it belongs to; and the screen where you meet them](docs/shots/timeline.png)
+![The eight companions: a blue square for the calendar, a pink flower for messages, a violet hexagon for email, a green triangle for money, an orange circle for deliveries, a violet pebble for calls, a red star for emergencies and a blue diamond for things heard](docs/shots/companions.png)
 
 Each kind of thing he handles has a companion with its own shape and colour, the same
-everywhere: the blue square is always the calendar, the green triangle is always money, and
-red is kept for emergencies. Left, everything he did, with an undo on each line. Right, the
+everywhere it appears. Red is kept for emergencies. They blink and glance about too.
+
+![Everything buddy did, each with the companion it belongs to; and the screen where you meet them](docs/shots/timeline.png)
+
+Left, everything he did, with an undo on each line. Right, the
 playground (long-press the name), where you can also choose light or dark.
 
 ### In the dark he is black and white
@@ -76,7 +82,9 @@ playground (long-press the name), where you can also choose light or dark.
 
 The look follows the phone's dark mode. In the light he is orange on warm paper; in the
 dark, white on black with his eyes cut out of him. Either way the interface is only ink and
-paper, and the colour belongs to the creatures.
+paper, and the colour belongs to the creatures: the companions keep theirs in the dark.
+
+![A chat, buddy working, a call ringing and a setup step, in the dark look](docs/shots/dark-more.png)
 
 ### A locked phone says one thing
 
@@ -107,6 +115,23 @@ There is no setup wizard: buddy is it. He gets the phone online, takes the first
 the ledger's key is bound to, and hands you the two things no app can do for anyone —
 carrying your number over and signing in. Everything else about you he works out by
 reading what is already on the phone.
+
+![Four more steps: choosing a PIN, your people, learning your voice, and quiet hours](docs/shots/onboarding-more.png)
+
+### What it is made of
+
+- **One creature, drawn once.** The app, the lock screen and the boot animation share the
+  same drawing code (`surface/creature/rig`), so he is the same everywhere.
+- **Shapes that melt.** There are twelve silhouettes, and any one can turn into any other. That is how
+  a black square becomes him in the first run.
+- **A halftone skin.** Five flat colours dithered into each other, never blended.
+- **One set of parts.** Floating pills, buttons that give under the finger, and one family of
+  round line icons (`surface/kit`).
+- **One typeface.** [Geist](https://github.com/vercel/geist-font), bundled under the SIL Open
+  Font License.
+
+He has been drawn and tested on a host but not yet run on a phone: frame rate, battery and
+the microphone gesture still need checking there.
 
 <details>
 <summary>Rendering these yourself</summary>
@@ -171,7 +196,7 @@ The plan lives in `docs/`; Phase 0 code is under way. Read the plan in order:
 | `platform/` | Product config, overlays, permissions, SELinux, patch specs, build scripts. |
 | `Android.bp` | Soong modules for the app and its config, read when this repo is `vendor/buddy`. |
 
-The surface's design lives on a canvas: https://claude.ai/code/artifact/83f7ec6f-8991-48c1-916f-22a7bd5f91ed
+An earlier design of the surface, from before the look above, is on a canvas: https://claude.ai/code/artifact/83f7ec6f-8991-48c1-916f-22a7bd5f91ed
 
 Run the JVM tests, and the compile check for the system app, anywhere with a JDK 17 or newer:
 

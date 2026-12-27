@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import buddy.android.surface.creature.CreatureCanvas
 import buddy.android.surface.creature.Mood
 import buddy.android.surface.creature.brain.CreatureFrame
@@ -35,10 +36,13 @@ import buddy.android.surface.creature.stage.CREATURE_SIZE
 import buddy.android.surface.creature.stage.CreatureStage
 import buddy.android.surface.creature.stage.StageScript
 import buddy.android.surface.creature.stage.alive
+import buddy.android.surface.kit.DomainMark
+import buddy.android.surface.kit.Wordmark
 import buddy.android.surface.theme.BuddyTheme
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Palette
 import buddy.android.surface.theme.Palettes
+import buddy.android.surface.theme.SurfaceDomain
 import buddy.android.surface.theme.Type
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
@@ -250,6 +254,34 @@ fun expressionSheet(ctx: Context): BufferedImage {
         }
     }.use { it.capture() }
 }
+
+/** The name and the line under it, as the first run ends on them. */
+fun nameplate(ctx: Context): BufferedImage = Clocked(ctx, Palettes.light, 1760, 560, 2f) {
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Wordmark(120.sp)
+        Spacer(Modifier.height(12.dp))
+        BasicText("Someone’s on it.", style = Type.voice.copy(color = p.muted, fontSize = 24.sp))
+    }
+}.use { it.capture() }
+
+/** Every companion with what it stands for. */
+fun family(ctx: Context): BufferedImage = Clocked(ctx, Palettes.light, 1760, 960, 2f) {
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxSize().padding(horizontal = 60.dp), verticalArrangement = Arrangement.spacedBy(44.dp, Alignment.CenterVertically)) {
+        SurfaceDomain.entries.chunked(4).forEach { row ->
+            Row {
+                row.forEach { d ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        DomainMark(d, size = 124.dp)
+                        Spacer(Modifier.height(14.dp))
+                        BasicText(d.name.lowercase().replaceFirstChar(Char::uppercase), style = Type.cardTitle.copy(color = p.text))
+                    }
+                }
+            }
+        }
+    }
+}.use { it.capture() }
 
 /**
  * The face up close, moving through every expression the way the app animates between
