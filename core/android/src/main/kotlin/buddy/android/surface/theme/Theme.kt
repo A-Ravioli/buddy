@@ -10,42 +10,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import app.buddy.R
 
-val LocalPalette = staticCompositionLocalOf { Palettes.ink }
+val LocalPalette = staticCompositionLocalOf { Palettes.light }
 
-/** buddy speaks in a serif. The interface acts in a sans. */
+/** One clean grotesk throughout. buddy's own words are set larger, not differently. */
 object Type {
-    val serif = FontFamily(
-        Font(R.font.newsreader_400, FontWeight.Normal),
-        Font(R.font.newsreader_400_italic, FontWeight.Normal, FontStyle.Italic),
+    private val sans = FontFamily(
+        Font(R.font.geist_400, FontWeight.Normal),
+        Font(R.font.geist_500, FontWeight.Medium),
+        Font(R.font.geist_600, FontWeight.SemiBold),
     )
-    val sans = FontFamily(
-        Font(R.font.dm_400, FontWeight.Normal),
-        Font(R.font.dm_600, FontWeight.SemiBold),
-    )
+
+    private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, tracking: Double = 0.0) =
+        TextStyle(fontFamily = sans, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = tracking.sp)
 
     /** What buddy says in the chat. */
-    val voice = TextStyle(fontFamily = serif, fontSize = 19.sp, lineHeight = 26.sp)
+    val voice = style(20, 27, FontWeight.Medium, -0.3)
     /** A card's one-line question. */
-    val cardTitle = TextStyle(fontFamily = serif, fontSize = 18.sp, lineHeight = 24.sp)
+    val cardTitle = style(19, 25, FontWeight.Medium, -0.3)
     /** A quoted message. */
-    val quote = TextStyle(fontFamily = serif, fontSize = 17.sp, lineHeight = 22.sp)
+    val quote = style(17, 24, tracking = -0.1)
     /** The big line on an empty or onboarding screen. */
-    val display = TextStyle(fontFamily = serif, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-0.3).sp)
-    val number = TextStyle(fontFamily = serif, fontSize = 40.sp, lineHeight = 44.sp)
+    val display = style(32, 37, FontWeight.Medium, -1.0)
+    val number = style(44, 48, FontWeight.Medium, -1.6)
 
-    val body = TextStyle(fontFamily = sans, fontSize = 15.sp, lineHeight = 21.sp)
-    val bodyMuted = TextStyle(fontFamily = sans, fontSize = 14.sp, lineHeight = 20.sp)
-    val small = TextStyle(fontFamily = sans, fontSize = 13.sp, lineHeight = 18.sp)
-    val chip = TextStyle(fontFamily = sans, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
-    val button = TextStyle(fontFamily = sans, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-    val cta = TextStyle(fontFamily = sans, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    val wordmark = TextStyle(fontFamily = sans, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    val label = TextStyle(fontFamily = sans, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+    val body = style(16, 23, tracking = -0.1)
+    val bodyMuted = style(15, 21)
+    val small = style(13, 18)
+    val chip = style(13, 17, FontWeight.Medium)
+    val button = style(15, 19, FontWeight.Medium, -0.1)
+    val cta = style(17, 21, FontWeight.Medium, -0.2)
+    /** A screen's name in its header. */
+    val header = style(17, 22, FontWeight.Medium, -0.2)
+    /** The name. Sized where it is used. */
+    val wordmark = style(20, 24, FontWeight.SemiBold)
 }
 
 @Composable

@@ -94,6 +94,9 @@ data class SurfaceState(
 ) {
     val needsYou: Int get() = items.count { it.needsYou }
 
+    /** Nothing to read or answer, so the screen is his: he sits in the middle of it, large. */
+    val quiet: Boolean get() = locked || (needsYou == 0 && items.none { it is UserSays })
+
     /** The card needing you that the creature walks to: the first one in the chat, or null. */
     val focusAnchorId: String? get() = items.firstOrNull { it.needsYou }?.id
 }

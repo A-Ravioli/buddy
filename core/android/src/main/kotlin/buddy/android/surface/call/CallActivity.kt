@@ -3,6 +3,7 @@ package buddy.android.surface.call
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import buddy.android.surface.SurfacePrefs
@@ -24,7 +25,7 @@ class CallActivity : ComponentActivity() {
         val prefs = SurfacePrefs(this)
         setContent {
             val call by CallStore.call.collectAsState()
-            BuddyTheme(Palettes.of(prefs.scheme, prefs.accentIndex)) {
+            BuddyTheme(Palettes.of(prefs.look, isSystemInDarkTheme())) {
                 val c = call
                 if (c == null) {
                     finish()

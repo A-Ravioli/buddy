@@ -6,13 +6,9 @@ import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * Everything the face can say. The first eight are state moods and mean something real
- * (they mirror [Mood]); the rest are reactions: transient (at most [reactionMs]), and never
- * a replacement for the state, which the face decays back to.
- *
- * The reactions follow the owner's references: WINK is a half-moon and a round eye, DEADPAN
- * two dots and a dash, SKEPTICAL round pupils under flat heavy brows and a small frown,
- * PROUD (and DONE) tall ovals under a halo with sparkles.
+ * Everything he can say with two eyes and a soft body. The first eight are state moods and
+ * mean something real (they mirror [Mood]); the rest are reactions: transient (at most
+ * [reactionMs]), and never a replacement for the state, which he decays back to.
  */
 enum class Expression {
     RESTING, LISTENING, WORKING, NEEDS_YOU, DONE, HOLDING, UNSURE, ASLEEP,
@@ -46,104 +42,69 @@ fun Mood.expression(): Expression = when (this) {
     Mood.ASLEEP -> Expression.ASLEEP
 }
 
-private fun bar(h: Float = 12f, tilt: Float = 0f, dx: Float = 0f, dy: Float = 0f) =
-    Eye(EyeShape.BAR, 5f, h, dx, dy, tilt)
+private fun oval(w: Float = 4.9f, h: Float = 8.2f, tilt: Float = 0f, dx: Float = 0f, dy: Float = 0f) =
+    Eye(EyeShape.OVAL, w, h, dx, dy, tilt)
 
-private fun pair(left: Eye, right: Eye = left) = left to right
+private fun smile(w: Float = 6.6f, h: Float = 4f, dy: Float = 0f) = Eye(EyeShape.SMILE, w, h, dy = dy)
 
 private fun pose(
-    eyes: Pair<Eye, Eye>,
+    left: Eye,
+    right: Eye = left,
     body: Body = Body(),
-    brows: Pair<Brow, Brow> = Brow.HIDDEN to Brow.HIDDEN,
-    mouth: Mouth = Mouth.NONE,
     accent: Accent = Accent.NONE,
     gazeX: Float = 0f,
     gazeY: Float = 0f,
 ) = Pose(
     body = body,
-    leftEye = eyes.first,
-    rightEye = eyes.second,
-    leftBrow = brows.first,
-    rightBrow = brows.second,
-    mouth = mouth,
+    leftEye = left,
+    rightEye = right,
     accent = accent,
     accentAmount = if (accent == Accent.NONE) 0f else 1f,
     gazeX = gazeX,
     gazeY = gazeY,
 )
 
+/** The sun with its scallops drawn in, [calm] of the way to a plain circle. */
+private fun calm(calm: Float) = ShapeMix.lerp(ShapeMix.of(BodyShape.SUN), ShapeMix.of(BodyShape.CIRCLE), calm)
+
+/** A little smaller, so there is room beside him for an accent. */
+private const val WITH_ACCENT = 17f
+
 private val POSES: Map<Expression, Pose> = mapOf(
-    // --- states: today's eight moods, evolved ---
-    Expression.RESTING to pose(pair(bar())),
-    Expression.LISTENING to pose(
-        bar(15f, 18f) to bar(15f, -18f),
-        body = Body(radius = 18.5f, squashY = 1.02f),
-    ),
-    Expression.WORKING to pose(pair(bar(tilt = -16f)), gazeX = 1f),
-    Expression.NEEDS_YOU to pose(
-        bar(14f, 24f) to bar(14f, -24f),
-        brows = Brow(0.6f, -1f, -8f, 7f) to Brow(0.6f, -1f, 8f, 7f),
-        gazeY = -0.4f,
-    ),
-    Expression.DONE to pose(
-        pair(Eye(EyeShape.OVAL, 6f, 11f)),
-        body = Body(radius = 17f),
-        accent = Accent.HALO_SPARKLE,
-    ),
-    Expression.HOLDING to pose(pair(bar(10f, dy = 2.5f)), gazeY = 1f),
+    // --- states ---
+    Expression.RESTING to pose(oval()),
+    // Edges soften and the eyes widen: all attention.
+    Expression.LISTENING to pose(oval(5.5f, 9.4f), body = Body(radius = 18.5f, squashY = 1.02f, shapes = calm(0.5f)), gazeY = -0.1f),
+    // Eyes down on the job, half height, while the body turns (see Spinner).
+    Expression.WORKING to pose(oval(5f, 5f), gazeY = 0.45f),
+    Expression.NEEDS_YOU to pose(oval(5.8f, 9f), body = Body(radius = WITH_ACCENT), accent = Accent.EXCLAIM, gazeY = -0.45f),
+    Expression.DONE to pose(smile(), body = Body(radius = WITH_ACCENT), accent = Accent.SPARKLE),
+    Expression.HOLDING to pose(oval(5f, 4.2f), gazeY = 0.75f),
     Expression.UNSURE to pose(
-        bar(tilt = -14f) to bar(tilt = 14f),
-        brows = Brow(0.5f, 0f, 10f, 6f) to Brow(0.5f, 0f, -10f, 6f),
-        accent = Accent.QUESTION,
+        oval(4.9f, 8.4f), oval(4.6f, 5.2f),
+        body = Body(radius = WITH_ACCENT, lean = -7f), accent = Accent.QUESTION, gazeX = 0.35f, gazeY = -0.35f,
     ),
     Expression.ASLEEP to pose(
-        pair(Eye(EyeShape.CLOSED, 9f, 2f, dy = 1f, lid = 1f)),
-        body = Body(squashX = 1.03f, squashY = 0.96f),
-        accent = Accent.ZZZ,
+        Eye(EyeShape.SLEEP, 5.8f, 3f, dy = 1.8f, lid = 1f),
+        body = Body(radius = WITH_ACCENT, squashX = 1.03f, squashY = 0.96f, shapes = calm(0.6f)), accent = Accent.ZZZ,
     ),
     // --- reactions ---
-    Expression.WINK to pose(
-        Eye(EyeShape.HALF_MOON, 7f, 4f, dy = 1.5f) to Eye(EyeShape.OVAL, 7f, 8f),
-    ),
-    Expression.DEADPAN to pose(
-        pair(Eye(EyeShape.DOT, 4f, 4f)),
-        mouth = Mouth(MouthShape.DASH, width = 7f),
-    ),
-    Expression.SKEPTICAL to pose(
-        pair(Eye(EyeShape.OVAL, 6f, 6f, dy = 1.5f)),
-        brows = Brow(1f, 2f, 4f, 9f) to Brow(1f, 2f, -4f, 9f),
-        mouth = Mouth(MouthShape.FROWN, width = 6f, curve = -0.5f),
-    ),
+    Expression.WINK to pose(smile(6f, 3.4f), oval(5.2f, 8.6f), body = Body(lean = -5f)),
+    Expression.DEADPAN to pose(oval(5.2f, 3f)),
+    Expression.SKEPTICAL to pose(oval(4.9f, 8.6f), oval(4.8f, 4.8f), gazeX = -0.45f, gazeY = -0.3f),
     Expression.PROUD to pose(
-        pair(Eye(EyeShape.OVAL, 6f, 12f)),
-        body = Body(radius = 17f, squashX = 0.98f, squashY = 1.03f),
-        accent = Accent.HALO_SPARKLE,
+        smile(7f, 4.6f),
+        body = Body(radius = WITH_ACCENT, squashX = 0.98f, squashY = 1.03f, lean = 4f), accent = Accent.SPARKLE, gazeY = -0.4f,
     ),
     Expression.STARTLED to pose(
-        pair(Eye(EyeShape.OVAL, 7f, 9f, dy = -1f)),
-        body = Body(radius = 18f, squashX = 0.95f, squashY = 1.06f),
-        brows = Brow(1f, -2.5f, -6f, 7f, 0.5f) to Brow(1f, -2.5f, 6f, 7f, 0.5f),
-        mouth = Mouth(MouthShape.O, width = 4f, open = 1f),
-        accent = Accent.EXCLAIM,
+        oval(6.6f, 10f), body = Body(radius = 16.5f, squashX = 0.95f, squashY = 1.05f), accent = Accent.EXCLAIM, gazeY = -0.35f,
     ),
-    Expression.GIGGLE to pose(
-        pair(Eye(EyeShape.ARC, 8f, 4.5f)),
-        body = Body(squashX = 1.04f, squashY = 0.96f),
-        mouth = Mouth(MouthShape.SMILE, width = 7f, curve = 0.8f),
-    ),
+    Expression.GIGGLE to pose(smile(6.8f, 4.4f), body = Body(squashX = 1.03f, squashY = 0.95f, lean = 5f)),
     Expression.DIZZY to pose(
-        Eye(EyeShape.DOT, 4.5f, 4.5f, dx = -0.5f, dy = -1f) to Eye(EyeShape.DOT, 4.5f, 4.5f, dx = 0.5f, dy = 1f),
-        body = Body(radius = 18f, lean = -5f),
-        mouth = Mouth(MouthShape.DASH, width = 5f, curve = -0.2f),
-        accent = Accent.SWEAT,
+        oval(4.4f, 6.6f, tilt = 16f, dy = 0.8f), oval(5f, 5.6f, tilt = -36f, dy = -0.8f),
+        body = Body(radius = 18f, lean = -8f), gazeX = -0.15f, gazeY = 0.3f,
     ),
-    Expression.CURIOUS to pose(
-        bar(12f) to bar(13.5f),
-        body = Body(radius = 18f, lean = 7f),
-        brows = Brow(0.4f, 1f, 0f, 6f) to Brow(1f, -2.5f, -10f, 4.5f, 0.4f),
-        gazeX = 0.6f,
-        gazeY = -0.3f,
-    ),
+    Expression.CURIOUS to pose(oval(4.9f, 8.2f), oval(5.5f, 9.6f), body = Body(radius = 18f, lean = 8f), gazeX = 0.45f, gazeY = -0.3f),
 )
 
 /** The settled pose for this expression. */

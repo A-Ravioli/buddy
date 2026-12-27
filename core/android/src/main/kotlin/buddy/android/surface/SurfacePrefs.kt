@@ -1,7 +1,7 @@
 package buddy.android.surface
 
 import android.content.Context
-import buddy.android.surface.theme.Scheme
+import buddy.android.surface.theme.Look
 
 /**
  * The few things the surface remembers on its own: whether it has said hello, and how it
@@ -19,11 +19,7 @@ class SurfacePrefs(context: Context) {
         get() = p.getBoolean("onboarded", false)
         set(v) = p.edit().putBoolean("onboarded", v).apply()
 
-    var scheme: Scheme
-        get() = runCatching { Scheme.valueOf(p.getString("scheme", null) ?: "") }.getOrDefault(Scheme.INK)
-        set(v) = p.edit().putString("scheme", v.name).apply()
-
-    var accentIndex: Int
-        get() = p.getInt("accent", 0)
-        set(v) = p.edit().putInt("accent", v).apply()
+    var look: Look
+        get() = runCatching { Look.valueOf(p.getString("look", null) ?: "") }.getOrDefault(Look.SYSTEM)
+        set(v) = p.edit().putString("look", v.name).apply()
 }

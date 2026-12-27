@@ -9,11 +9,9 @@ import buddy.android.surface.creature.Mood
  * Where buddy sits on a step. [x] is the fraction of the width his centre is at, [y] is
  * the distance from the top of the stage to his top edge, in the 390 x 844 design frame.
  */
-data class Place(val x: Float, val y: Dp, val size: Dp, val glow: Boolean = false) {
+data class Place(val x: Float, val y: Dp, val size: Dp) {
     companion object {
-        val centre = Place(0.5f, 210.dp, 140.dp)
-        val centreGlow = Place(0.5f, 210.dp, 140.dp, glow = true)
-        val topCentre = Place(0.5f, 120.dp, 120.dp)
+        val centre = Place(0.5f, 190.dp, 180.dp)
         val topLeft = Place(0.23f, 110.dp, 96.dp)
         val topRight = Place(0.77f, 110.dp, 96.dp)
         /** High and small, for the steps whose content fills the screen. */
@@ -91,7 +89,7 @@ private val setupSteps = listOf(
  *   Wi-Fi password and a new PIN again would be nonsense.
  */
 fun steps(includeSetup: Boolean = false): List<Step> = buildList {
-    add(Step("hi", "Hi.", place = Place.centreGlow))
+    add(Step("hi", "Hi."))
     add(Step("name", "I'm buddy.", "This phone is me."))
     add(
         Step(
@@ -138,7 +136,7 @@ fun steps(includeSetup: Boolean = false): List<Step> = buildList {
     add(
         Step(
             "apps", "Your apps stay.", "They're still here, behind me. You just won't need to open them much.",
-            place = Place(0.5f, 302.dp, 100.dp), topSpace = 0.dp, feature = Feature.Apps,
+            place = Place(0.5f, 258.dp, 94.dp), topSpace = 0.dp, feature = Feature.Apps,
         ),
     )
     add(
@@ -194,7 +192,7 @@ fun steps(includeSetup: Boolean = false): List<Step> = buildList {
     add(
         Step(
             "pocket", "Put me in your pocket.", "First brief at 8 tomorrow. Say “hey buddy” any time before that.",
-            place = Place.centreGlow, primary = "Okay",
+            primary = "Okay",
         ),
     )
 }

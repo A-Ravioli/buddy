@@ -1,13 +1,7 @@
 package buddy.android.surface.onboarding
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +39,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import buddy.android.surface.kit.Icon
+import buddy.android.surface.kit.IconMark
+import buddy.android.surface.kit.PillButton
+import buddy.android.surface.kit.floating
+import buddy.android.surface.kit.pressable
 import buddy.android.surface.setup.Network
 import buddy.android.surface.setup.WifiState
 import buddy.android.surface.theme.LocalPalette
@@ -67,12 +66,11 @@ fun WifiPicker(
     val joined = state as? WifiState.Joined
     if (joined != null) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.card)
-                .border(1.dp, p.line, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().floating(RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(p.bot))
+            IconMark(Icon.CHECK, p.accent, size = 20.dp, weight = 2.6f)
             BasicText("On ${joined.ssid}", style = Type.body.copy(color = p.text))
         }
         return
@@ -83,8 +81,7 @@ fun WifiPicker(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BasicText(target.ssid, style = Type.body.copy(color = p.muted))
             Box(
-                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(p.card)
-                    .border(1.dp, p.line, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().height(52.dp).floating(RoundedCornerShape(24.dp)).padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (password.isEmpty()) BasicText("Password", style = Type.body.copy(color = p.dim))
@@ -92,7 +89,7 @@ fun WifiPicker(
                     value = password,
                     onValueChange = { password = it },
                     textStyle = Type.body.copy(color = p.text),
-                    cursorBrush = SolidColor(p.bot),
+                    cursorBrush = SolidColor(p.accent),
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
@@ -101,8 +98,8 @@ fun WifiPicker(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SetupButton("Join", filled = true, enabled = password.length >= 8) { onJoin(target.ssid, password) }
-                SetupButton("Back", filled = false) { chosen = null; password = "" }
+                PillButton("Join", primary = true, enabled = password.length >= 8) { onJoin(target.ssid, password) }
+                PillButton("Back", primary = false) { chosen = null; password = "" }
             }
             if (state is WifiState.Failed) {
                 BasicText("That didn't work. Try the password again.", style = Type.small.copy(color = p.muted))
@@ -112,8 +109,7 @@ fun WifiPicker(
     }
 
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.card)
-            .border(1.dp, p.line, RoundedCornerShape(16.dp)),
+        Modifier.fillMaxWidth().floating(RoundedCornerShape(24.dp)),
     ) {
         if (networks.isEmpty()) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -158,8 +154,7 @@ fun PinPad(
                 val on = i < entered.length
                 Box(
                     Modifier.size(14.dp).clip(CircleShape)
-                        .background(if (on) p.bot else Color.Transparent)
-                        .border(if (on) 0.dp else 1.dp, p.line, CircleShape),
+                        .background(if (on) p.accent else p.line),
                 )
             }
         }
@@ -178,7 +173,7 @@ fun PinPad(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Spacer(Modifier.size(72.dp, 56.dp))
+                Spacer(Modifier.size(76.dp, 56.dp))
                 Key("0") { onKey('0') }
                 Key(null, quiet = true) { onDelete() }
             }
@@ -193,9 +188,8 @@ const val PIN_LENGTH = 6
 private fun Key(label: String?, quiet: Boolean = false, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
-        Modifier.size(72.dp, 56.dp).clip(RoundedCornerShape(14.dp))
-            .background(if (quiet) Color.Transparent else p.card)
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        Modifier.pressable(label = if (label == null) "Delete" else null, onClick = onClick).size(76.dp, 56.dp)
+            .then(if (quiet) Modifier else Modifier.floating(RoundedCornerShape(22.dp), lift = 5.dp)),
         contentAlignment = Alignment.Center,
     ) {
         if (label != null) {
@@ -226,21 +220,6 @@ private fun Backspace(color: Color) {
         val r = h * 0.2f
         drawLine(color, Offset(cx - r, cy - r), Offset(cx + r, cy + r), strokeWidth = stroke, cap = StrokeCap.Round)
         drawLine(color, Offset(cx + r, cy - r), Offset(cx - r, cy + r), strokeWidth = stroke, cap = StrokeCap.Round)
-    }
-}
-
-@Composable
-fun SetupButton(label: String, filled: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    val shape = RoundedCornerShape(12.dp)
-    val base = Modifier.height(48.dp).clip(shape)
-    Box(
-        (if (filled) base.background(if (enabled) p.bot else p.line) else base.border(1.dp, p.line, shape))
-            .clickable(remember { MutableInteractionSource() }, indication = null, enabled = enabled, onClick = onClick)
-            .padding(horizontal = 20.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(label, style = Type.button.copy(color = if (filled) p.onBot else p.text))
     }
 }
 
@@ -286,12 +265,4 @@ private fun Padlock(color: Color) {
             style = Stroke(width = size.width * 0.16f, cap = StrokeCap.Round),
         )
     }
-}
-
-/** The soft pulse under the creature while a scan or a join is in flight. */
-@Composable
-fun Working(): Float {
-    val t = rememberInfiniteTransition(label = "working")
-    val v by t.animateFloat(0.4f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
-    return v
 }

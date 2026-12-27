@@ -25,7 +25,7 @@ import kotlin.random.Random
  *
  * Promises the tests pin: outside HELD the body never ends a tick overlapping an obstacle,
  * the body always stays inside the bounds, NEEDS_YOU reaches its card quickly, reactions
- * decay within two seconds, and two minutes with nothing happening puts it to sleep.
+ * decay within two seconds, a screen with a home spot gets it back there, and two minutes with nothing happening puts it to sleep.
  */
 class CreatureBrain(
     world: World,
@@ -203,6 +203,18 @@ class CreatureBrain(
         if (!hopping && behaviour != Behaviour.PERCH) ensureFree()
         val mood = world.mood
         val focus = world.focusAnchorId?.let { world.anchors[it] }
+        // A screen with a home spot keeps it there: it listens, works and naps in place. A
+        // throw still throws it; it comes back once it has got over the landing.
+        if (world.home != null) {
+            when {
+                reaction == Expression.DIZZY || behaviour == Behaviour.HOME -> Unit
+                behaviour == Behaviour.NAP && napping -> Unit
+                else -> enter(Behaviour.HOME)
+            }
+            if (behaviour == Behaviour.HOME && napping && atHome) enter(Behaviour.NAP)
+            return
+        }
+        if (behaviour == Behaviour.HOME) enterIdle()
         when {
             mood == Mood.LISTENING || summonedMs > 0f ->
                 if (behaviour != Behaviour.COME_TO_COMPOSER) enter(Behaviour.COME_TO_COMPOSER)
@@ -216,6 +228,10 @@ class CreatureBrain(
             }
         }
     }
+
+    private val napping get() = world.mood == Mood.ASLEEP || (world.mood == Mood.RESTING && quietMs >= NAP_AFTER_MS)
+
+    private val atHome get() = world.home?.let { hypot(it.centerX - x, it.centerY - y) < r } ?: false
 
     private fun enter(b: Behaviour) {
         behaviour = b
@@ -252,6 +268,7 @@ class CreatureBrain(
         when (behaviour) {
             Behaviour.IDLE -> idle(h)
             Behaviour.WANDER -> wander(h)
+            Behaviour.HOME -> home(h)
             Behaviour.NAP -> brake(h)
             Behaviour.GO_TO -> goTo(h)
             Behaviour.PERCH -> perch(h)
@@ -288,6 +305,19 @@ class CreatureBrain(
             enter(Behaviour.PERCH)
             react(Expression.CURIOUS)
         }
+    }
+
+    private fun home(h: Float) {
+        val spot = world.home ?: return
+        if (hypot(spot.centerX - x, spot.centerY - y) > ARRIVE_PX) {
+            travel(spot.centerX, spot.centerY, h)
+            return
+        }
+        vx = 0f; vy = 0f
+        // Alone and idle, a little bounce on the spot now and then.
+        if (world.mood != Mood.RESTING || world.attention != null) return
+        hopMs -= h * 1000f
+        if (hopMs <= 0f) { squashVel -= 1.4f; hopMs = rng.range(5000f, 12_000f) }
     }
 
     private fun perch(h: Float) {
@@ -380,8 +410,8 @@ class CreatureBrain(
     private fun park() {
         if (behaviour != Behaviour.PARKED) enter(Behaviour.PARKED)
         pending = Pending.NONE
-        x = world.bounds.centerX
-        y = inner.clampY(world.bounds.bottom - r)
+        x = inner.clampX(world.home?.centerX ?: world.bounds.centerX)
+        y = inner.clampY(world.home?.centerY ?: (world.bounds.bottom - r))
         vx = 0f; vy = 0f
         lean = 0f
         reaction = null
@@ -519,6 +549,13 @@ class CreatureBrain(
             }
             ring += r * 0.25f
         }
+        // A screen full of cards has no free spot. The least bad one is on top of the composer,
+        // out at the right: over the end of the list, never over what is being typed.
+        world.composerAnchor?.let {
+            x = b.clampX(it.right - r * 1.4f)
+            y = b.clampY(it.top - r - CONTACT_GAP)
+            vx = 0f; vy = 0f
+        }
     }
 
     private fun keepInBounds(bounce: Boolean) {
@@ -644,6 +681,21 @@ class CreatureBrain(
                     }
                 }
             }
+            Behaviour.HOME -> {
+                glanceMs -= h * 1000f
+                if (hypot(vx, vy) > 5f) {
+                    leanT = (vx / RUN_SPEED * 12f).coerceIn(-12f, 12f)
+                } else if (world.mood != Mood.RESTING) {
+                    // The mood's own look; nothing on top of it.
+                    gazeTx = 0f; gazeTy = 0f
+                } else if (glanceMs <= 0f) {
+                    // Mostly at you, and otherwise all over the place, in quick jumps.
+                    if (rng.nextFloat() < 0.4f) { gazeTx = 0f; gazeTy = 0f } else {
+                        gazeTx = rng.range(-1f, 1f); gazeTy = rng.range(-0.7f, 0.7f)
+                    }
+                    glanceMs = rng.range(700f, 2600f)
+                }
+            }
             Behaviour.NAP, Behaviour.PARKED -> { gazeTx = 0f; gazeTy = 0f }
             Behaviour.PERCH -> focusRect()?.let { lookAt(it.centerX, it.centerY) }
             Behaviour.COME_TO_COMPOSER -> { gazeTx = 0f; gazeTy = -0.3f }
@@ -658,6 +710,8 @@ class CreatureBrain(
                 glanceMs -= h * 1000f
             }
         }
+        // Someone is typing: that is the thing to look at.
+        world.attention?.let { if (behaviour in WATCHES && world.mood == Mood.RESTING) lookAt(it.centerX, it.centerY) }
         if (behaviour == Behaviour.WANDER || behaviour == Behaviour.GO_TO ||
             behaviour == Behaviour.FOLLOW_FINGER || behaviour == Behaviour.COME_TO_COMPOSER
         ) {
@@ -746,9 +800,10 @@ class CreatureBrain(
         private const val TOSS_MAX_MS = 6000f
         private const val SQUASH_K = 900f
         private const val SQUASH_C = 24f
-        private const val GAZE_TAU_S = 0.12f
+        private const val GAZE_TAU_S = 0.08f
         private const val LEAN_TAU_S = 0.15f
         private const val DEG = (PI / 180.0).toFloat()
+        private val WATCHES = setOf(Behaviour.HOME, Behaviour.IDLE)
         private val TAP_REACTIONS = listOf(Expression.STARTLED, Expression.GIGGLE, Expression.WINK)
 
         private fun clampSpeed(vx: Float, vy: Float, max: Float): Pair<Float, Float> {

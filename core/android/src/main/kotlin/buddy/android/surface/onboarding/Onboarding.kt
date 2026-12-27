@@ -5,7 +5,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -45,12 +44,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import buddy.android.surface.creature.Creature
-import buddy.android.surface.creature.Mood
+import buddy.android.surface.kit.pressable
 import buddy.android.surface.setup.LockCredential
 import buddy.android.surface.setup.LockResult
 import buddy.android.surface.setup.SetupController
@@ -277,7 +275,6 @@ fun StepStage(
                         mood = step.mood,
                         gaze = step.gaze,
                         size = size,
-                        glow = step.place.glow,
                         onTap = onCreatureTap,
                     )
                 }
@@ -291,7 +288,7 @@ fun StepStage(
                 if (step.primary != null) {
                     Cta(step.primary, onClick = onPrimary)
                 } else {
-                    Spacer(Modifier.height(52.dp))
+                    Spacer(Modifier.height(58.dp))
                 }
                 if (step.secondary != null) {
                     BasicText(
@@ -308,20 +305,14 @@ fun StepStage(
     }
 }
 
+/** The one big button at the foot of a step. */
 @Composable
-fun Cta(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+fun Cta(label: String, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val alpha by animateFloatAsState(if (enabled) 1f else 0.4f, label = "cta")
     Box(
-        Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .alpha(alpha)
-            .clip(RoundedCornerShape(14.dp))
-            .background(p.bot)
-            .clickable(remember { MutableInteractionSource() }, indication = null, enabled = enabled, onClick = onClick),
+        Modifier.fillMaxWidth().pressable(onClick = onClick).height(58.dp).clip(RoundedCornerShape(22.dp)).background(p.action),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(label, style = Type.cta.copy(color = p.onBot))
+        BasicText(label, style = Type.cta.copy(color = p.onAction))
     }
 }

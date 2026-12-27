@@ -73,7 +73,7 @@ object LockFace {
 
     /**
      * Quiet hours win over anything waiting. The point of the hours is that the phone
-     * does not summon anyone, and a glow across a dark room is a summons; whatever is
+     * does not summon anyone, and a wide-eyed face across a dark room is a summons; whatever is
      * waiting is still waiting in the morning.
      */
     fun state(waiting: Boolean, quiet: Quiet?, hour: Int): State = when {
@@ -90,9 +90,6 @@ object LockFace {
 
     /** The face [state] shows: the creature rig, in place. [BuddyFaceView] animates between these. */
     fun pose(state: State): Pose = InPlace.pose(moodOf(state))
-
-    /** How warm the glow behind it is, 0 to 1. Only something waiting warms it. */
-    fun glow(state: State): Float = InPlace.glow(moodOf(state))
 
     fun waiting(resolver: ContentResolver): Boolean =
         runCatching { Settings.Global.getString(resolver, FACE_KEY) }.getOrNull() == WAITING

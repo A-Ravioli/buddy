@@ -1,22 +1,23 @@
 package buddy.android.surface.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,13 +26,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import buddy.android.surface.creature.Creature
 import buddy.android.surface.creature.rig.Expression
-import buddy.android.surface.creature.rig.isReaction
-import buddy.android.surface.creature.stage.creatureAvoid
+import buddy.android.surface.kit.DomainMark
+import buddy.android.surface.kit.PillButton
+import buddy.android.surface.kit.ScreenHeader
+import buddy.android.surface.kit.pressable
 import buddy.android.surface.theme.LocalPalette
+import buddy.android.surface.theme.Look
+import buddy.android.surface.theme.SurfaceDomain
 import buddy.android.surface.theme.Type
 
 private val expressionName = mapOf(
@@ -43,55 +47,82 @@ private val expressionName = mapOf(
     Expression.DIZZY to "Dizzy", Expression.CURIOUS to "Curious",
 )
 
+/** The companions by name, as the brief talks about them. */
+private val kinName = mapOf(
+    SurfaceDomain.CALENDAR to "Calendar", SurfaceDomain.MESSAGES to "Messages", SurfaceDomain.EMAIL to "Email",
+    SurfaceDomain.MONEY to "Money", SurfaceDomain.DELIVERIES to "Deliveries", SurfaceDomain.CALLS to "Calls",
+    SurfaceDomain.EMERGENCY to "Emergency", SurfaceDomain.HEARD to "Heard",
+)
+
 /**
- * Tap buddy: he moves through all sixteen expressions in order, the eight states then the
- * eight reactions (held here, not decayed). Long-press the wordmark to get here.
+ * Meet him: tap to walk through all sixteen expressions (held here, not decayed), see the
+ * companions, and pick light or dark. The stage hides its own buddy here. Long-press the wordmark to get here.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PlaygroundScreen(onBack: () -> Unit, onRawTimeline: () -> Unit) {
+fun PlaygroundScreen(look: Look, onLook: (Look) -> Unit, onBack: () -> Unit, onRawTimeline: () -> Unit) {
     val p = LocalPalette.current
     var i by remember { mutableIntStateOf(0) }
     val expressions = Expression.entries
     val expression = expressions[i]
-    Column(
-        Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        BasicText("‹ back", style = Type.body.copy(color = p.muted), modifier = Modifier.align(Alignment.Start).height(44.dp).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onBack))
-        Spacer(Modifier.height(24.dp))
-        BasicText("Tap buddy", style = Type.display.copy(color = p.text))
-        Spacer(Modifier.height(40.dp))
-        Creature(expression = expression, modifier = Modifier.creatureAvoid(), size = 200.dp, glow = true, grain = true, onTap = { i = (i + 1) % expressions.size })
-        Spacer(Modifier.height(24.dp))
-        BasicText(expressionName.getValue(expression), style = Type.cta.copy(color = p.text))
-        BasicText(
-            "${i + 1} / ${expressions.size} · ${if (expression.isReaction) "reaction" else "state"}",
-            style = Type.body.copy(color = p.muted),
-        )
-        Spacer(Modifier.height(24.dp))
-        FlowRow(modifier = Modifier.creatureAvoid(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            expressions.forEachIndexed { k, m ->
-                val selected = k == i
-                Box(
-                    Modifier
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(if (selected) p.bot else p.background)
-                        .border(1.dp, if (selected) p.bot else p.line, RoundedCornerShape(22.dp))
-                        .clickable(remember { MutableInteractionSource() }, indication = null) { i = k }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(expressionName.getValue(m), style = Type.button.copy(color = if (selected) p.onBot else p.muted, textAlign = TextAlign.Center))
+    Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding()) {
+        ScreenHeader("Buddy", onBack)
+        Column(
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(20.dp))
+            Creature(expression = expression, size = 190.dp, onTap = { i = (i + 1) % expressions.size })
+            Spacer(Modifier.height(18.dp))
+            BasicText(expressionName.getValue(expression), style = Type.voice.copy(color = p.text))
+            Spacer(Modifier.height(20.dp))
+            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                expressions.forEachIndexed { k, e -> Chip(expressionName.getValue(e), selected = k == i) { i = k } }
+            }
+            Section("Companions")
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                SurfaceDomain.entries.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { d ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DomainMark(d, size = 56.dp)
+                                BasicText(kinName.getValue(d), style = Type.chip.copy(color = p.text))
+                            }
+                        }
+                    }
                 }
             }
+            Section("Look")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((option, name) in listOf(Look.SYSTEM to "Automatic", Look.LIGHT to "Light", Look.DARK to "Dark")) {
+                    PillButton(name, primary = option == look, modifier = Modifier.weight(1f)) { onLook(option) }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            PillButton("Raw ledger", primary = false, onClick = onRawTimeline)
+            Spacer(Modifier.height(28.dp))
         }
-        Spacer(Modifier.weight(1f))
-        BasicText(
-            "Raw ledger",
-            style = Type.body.copy(color = p.dim),
-            modifier = Modifier.height(44.dp).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onRawTimeline),
-        )
     }
+}
+
+@Composable
+private fun Section(title: String) {
+    BasicText(
+        title,
+        style = Type.header.copy(color = LocalPalette.current.text),
+        modifier = Modifier.fillMaxWidth().padding(top = 34.dp, bottom = 16.dp),
+    )
+}
+
+@Composable
+private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(
+        Modifier.pressable(onClick = onClick).height(44.dp).clip(RoundedCornerShape(16.dp))
+            .background(if (selected) p.action else p.quiet).padding(horizontal = 13.dp),
+        contentAlignment = Alignment.Center,
+    ) { BasicText(label, style = Type.chip.copy(color = if (selected) p.onAction else p.muted)) }
 }

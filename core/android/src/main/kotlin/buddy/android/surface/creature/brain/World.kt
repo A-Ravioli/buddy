@@ -54,7 +54,9 @@ sealed interface Touch {
  * [bounds] is the safe area the creature's whole body stays inside; [obstacles] are the
  * things it must never sit on top of (text, buttons, cards); [anchors] are named targets
  * (cards) it may walk to; [focusAnchorId] names the one needing you; [composerAnchor] is
- * where it goes to listen.
+ * where it goes to listen. [home], when the screen has one, is the spot in the middle of it
+ * that is the creature's own: it stays there instead of roaming. [attention] is something
+ * worth watching from wherever it is (the text being typed).
  */
 data class World(
     val bounds: Rect,
@@ -65,6 +67,8 @@ data class World(
     val focusAnchorId: String? = null,
     val composerAnchor: Rect? = null,
     val reducedMotion: Boolean = false,
+    val home: Rect? = null,
+    val attention: Rect? = null,
 )
 
 /** What the creature is doing, as a state. */
@@ -73,6 +77,8 @@ enum class Behaviour {
     IDLE,
     /** Walking to a free spot, steering round obstacles and edges. */
     WANDER,
+    /** On the screen's own spot for it, front and centre: looks about, looks at you, stays. */
+    HOME,
     /** Dozing in place (ASLEEP mood, or two minutes with nothing happening). */
     NAP,
     /** Walking to the card that needs you. */
@@ -87,7 +93,7 @@ enum class Behaviour {
     TOSSED,
     /** Going to the composer to listen, and staying there. */
     COME_TO_COMPOSER,
-    /** Reduced motion: parked bottom-centre. */
+    /** Reduced motion: still, on its home spot or bottom-centre. */
     PARKED,
 }
 

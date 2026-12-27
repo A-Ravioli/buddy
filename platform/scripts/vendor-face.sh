@@ -21,6 +21,8 @@ PACKAGE="com.android.systemui.buddy"
 # The rig is the face (pure Kotlin); FacePainter draws it with android.graphics.
 FILES=(
     "creature/CreatureState.kt"
+    "creature/rig/Shapes.kt"
+    "creature/rig/Skin.kt"
     "creature/rig/Pose.kt"
     "creature/rig/Lerp.kt"
     "creature/rig/Expression.kt"

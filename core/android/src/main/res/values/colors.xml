@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The ground of the light look (Palettes.light.background). -->
+    <color name="surface_ground">#F6F4F1</color>
+</resources>

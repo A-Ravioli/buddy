@@ -134,9 +134,17 @@ object SurfaceStore {
     }
 
     fun holdEnd() {
+        if (_mood.value != Mood.LISTENING) return
         forced = Mood.WORKING
         _mood.value = Mood.WORKING
         flashDone(after = 900)
+    }
+
+    /** He was listening and there was nothing to hear: back to how things were, and no tick for it. */
+    fun heardNothing() {
+        if (_mood.value != Mood.LISTENING) return
+        forced = null
+        settleMood()
     }
 
     /** The user said or typed something. Same path as the earbuds. */
@@ -549,13 +557,16 @@ object SurfaceStore {
                 if (after > 0) Thread.sleep(after)
                 forced = Mood.DONE
                 _mood.value = Mood.DONE
-                Thread.sleep(600)
+                Thread.sleep(DONE_MS)
                 forced = null
                 settleMood()
             } catch (_: InterruptedException) {
             }
         }
     }
+
+    /** Long enough to see the smile and the tick. */
+    private const val DONE_MS = 1_100L
 
     private val scheduler = Executors.newSingleThreadExecutor { r -> Thread(r, "buddy-surface-mood") }
 }

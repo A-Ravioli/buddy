@@ -8,6 +8,8 @@ fun lerp(a: Body, b: Body, t: Float): Body = Body(
     squashX = lerp(a.squashX, b.squashX, t),
     squashY = lerp(a.squashY, b.squashY, t),
     lean = lerp(a.lean, b.lean, t),
+    shapes = ShapeMix.lerp(a.shapes, b.shapes, t),
+    spin = lerp(a.spin, b.spin, t),
 )
 
 fun lerp(a: Eye, b: Eye, t: Float): Eye = Eye(
@@ -20,23 +22,8 @@ fun lerp(a: Eye, b: Eye, t: Float): Eye = Eye(
     lid = lerp(a.lid, b.lid, t),
 )
 
-fun lerp(a: Brow, b: Brow, t: Float): Brow = Brow(
-    visible = lerp(a.visible, b.visible, t),
-    dy = lerp(a.dy, b.dy, t),
-    tilt = lerp(a.tilt, b.tilt, t),
-    length = lerp(a.length, b.length, t),
-    curve = lerp(a.curve, b.curve, t),
-)
-
-fun lerp(a: Mouth, b: Mouth, t: Float): Mouth = Mouth(
-    shapes = ShapeMix.lerp(a.shapes, b.shapes, t),
-    width = lerp(a.width, b.width, t),
-    curve = lerp(a.curve, b.curve, t),
-    open = lerp(a.open, b.open, t),
-)
-
 /**
- * Every numeric field interpolated, shapes cross-faded through their [ShapeMix]. The accent
+ * Every numeric field interpolated, shapes blended through their [ShapeMix]. The accent
  * is categorical: when it differs the old one fades out over the first half and the new one
  * in over the second, so its amount never jumps. `lerp(a, b, 0) == a`, `lerp(a, b, 1) == b`.
  */
@@ -54,9 +41,6 @@ fun lerp(a: Pose, b: Pose, t: Float): Pose {
         body = lerp(a.body, b.body, t),
         leftEye = lerp(a.leftEye, b.leftEye, t),
         rightEye = lerp(a.rightEye, b.rightEye, t),
-        leftBrow = lerp(a.leftBrow, b.leftBrow, t),
-        rightBrow = lerp(a.rightBrow, b.rightBrow, t),
-        mouth = lerp(a.mouth, b.mouth, t),
         accent = accent,
         accentAmount = amount,
         gazeX = lerp(a.gazeX, b.gazeX, t),

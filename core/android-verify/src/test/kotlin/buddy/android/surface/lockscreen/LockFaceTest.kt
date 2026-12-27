@@ -2,6 +2,7 @@ package buddy.android.surface.lockscreen
 
 import buddy.android.surface.creature.Mood
 import buddy.android.surface.creature.rig.Accent
+import buddy.android.surface.creature.rig.BodyShape
 import buddy.android.surface.creature.rig.Boot
 import buddy.android.surface.creature.rig.EyeShape
 import buddy.android.surface.creature.rig.Expression
@@ -96,33 +97,31 @@ class LockFaceTest {
     }
 
     @Test
-    fun `at rest it breathes and blinks, with no glow`() {
+    fun `at rest it breathes and blinks`() {
         assertTrue(InPlace.breathes(Mood.RESTING))
         assertTrue(InPlace.blinks(Mood.RESTING))
-        assertEquals(0f, LockFace.glow(LockFace.State.RESTING))
     }
 
     @Test
-    fun `something waiting lifts the eyes and brows and warms the glow`() {
-        val rest = RigLayout.of(LockFace.pose(LockFace.State.RESTING))
-        val waiting = RigLayout.of(LockFace.pose(LockFace.State.NEEDS_YOU))
-        assertTrue(waiting.leftEye.box.top < rest.leftEye.box.top, "left eye should lift")
-        assertTrue(waiting.rightEye.box.top < rest.rightEye.box.top, "right eye should lift")
-        // Full ink on the lock: half ink on a black field reads as a grey smudge.
-        assertEquals(1f, waiting.leftBrow.alpha)
-        assertEquals(1f, waiting.rightBrow.alpha)
-        assertEquals(0f, rest.leftBrow.alpha)
-        assertTrue(LockFace.glow(LockFace.State.NEEDS_YOU) > LockFace.glow(LockFace.State.RESTING))
+    fun `something waiting lifts and widens the eyes and puts a mark beside him`() {
+        val rest = LockFace.pose(LockFace.State.RESTING)
+        val waiting = LockFace.pose(LockFace.State.NEEDS_YOU)
+        val a = RigLayout.of(rest)
+        val b = RigLayout.of(waiting)
+        assertTrue(b.leftEye.box.top < a.leftEye.box.top, "left eye should lift")
+        assertTrue(b.rightEye.box.top < a.rightEye.box.top, "right eye should lift")
+        assertTrue(b.leftEye.w > a.leftEye.w * 0.95f)
+        assertEquals(Accent.NONE, rest.accent)
+        assertEquals(Accent.EXCLAIM, waiting.accent)
     }
 
     @Test
-    fun `quiet hours shut the eyes under a faint zzz, dark and still`() {
+    fun `quiet hours shut the eyes under a faint zzz, still`() {
         val asleep = LockFace.pose(LockFace.State.ASLEEP)
-        assertEquals(EyeShape.CLOSED, asleep.leftEye.shape)
-        assertEquals(EyeShape.CLOSED, asleep.rightEye.shape)
+        assertEquals(EyeShape.SLEEP, asleep.leftEye.shape)
+        assertEquals(EyeShape.SLEEP, asleep.rightEye.shape)
         assertEquals(Accent.ZZZ, asleep.accent)
         assertTrue(asleep.accentAmount > 0f && asleep.accentAmount < 1f, "the zzz should be faint")
-        assertEquals(0f, LockFace.glow(LockFace.State.ASLEEP))
         assertFalse(InPlace.blinks(Mood.ASLEEP))
         assertFalse(InPlace.breathes(Mood.ASLEEP))
     }
@@ -143,7 +142,8 @@ class LockFaceTest {
         assertEquals(0f, first.featureAlpha)
         assertEquals(0f, first.bodyGrow)
         assertEquals(Boot.SHUT, first.pose)
-        assertEquals(EyeShape.CLOSED, first.pose.leftEye.shape)
+        assertEquals(1f, first.pose.leftEye.lid)
+        assertEquals(BodyShape.SQUARE, first.pose.body.shape)
         assertEquals(Accent.NONE, first.pose.accent)
     }
 
@@ -160,13 +160,15 @@ class LockFaceTest {
 
     @Test
     fun `the wake only ever opens the eyes, never closes them again`() {
-        var lastBar = 0f
+        var lid = 1f
+        var sun = 0f
         for (i in 0..40) {
             val w = Boot.wake(i / 40f)
-            val bar = w.pose.leftEye.shapes.weight(EyeShape.BAR)
-            assertTrue(bar >= lastBar - 1e-6f, "the eyes closed again at t=${i / 40f}")
+            assertTrue(w.pose.leftEye.lid <= lid + 1e-6f, "the eyes closed again at t=${i / 40f}")
+            assertTrue(w.pose.body.shapes.weight(BodyShape.SUN) >= sun - 1e-6f, "the square came back at t=${i / 40f}")
             assertTrue(RigLayout.fits(w.pose))
-            lastBar = bar
+            lid = w.pose.leftEye.lid
+            sun = w.pose.body.shapes.weight(BodyShape.SUN)
         }
     }
 

@@ -23,28 +23,75 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import buddy.android.surface.creature.CreatureCanvas
 import buddy.android.surface.creature.Mood
-import buddy.android.surface.creature.brain.Behaviour
 import buddy.android.surface.creature.brain.CreatureFrame
 import buddy.android.surface.creature.brain.Touch
 import buddy.android.surface.creature.rig.Expression
 import buddy.android.surface.creature.rig.PoseAnimator
-import buddy.android.surface.creature.rig.breathing
+import buddy.android.surface.creature.rig.Spinner
 import buddy.android.surface.creature.rig.isReaction
 import buddy.android.surface.creature.rig.pose
-import buddy.android.surface.creature.stage.BREATH_MS
+import buddy.android.surface.creature.stage.CREATURE_HOME_SIZE
+import buddy.android.surface.creature.stage.CREATURE_SIZE
 import buddy.android.surface.creature.stage.CreatureStage
 import buddy.android.surface.creature.stage.StageScript
+import buddy.android.surface.creature.stage.alive
 import buddy.android.surface.theme.BuddyTheme
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Palette
 import buddy.android.surface.theme.Palettes
 import buddy.android.surface.theme.Type
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Delay
+import kotlinx.coroutines.InternalCoroutinesApi
 import java.awt.image.BufferedImage
+import java.util.PriorityQueue
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.resume
+
+/**
+ * The scene's own time. Everything its coroutines do, delays included, runs on the thread
+ * that draws, when [advanceTo] says it is due: nothing waits on the wall clock, and nothing
+ * changes state from another thread while a frame is being drawn. Compose's desktop runtime
+ * does queue work from its own thread, so the queue is locked; the work runs outside the lock.
+ */
+@OptIn(InternalCoroutinesApi::class)
+private class SceneTime : CoroutineDispatcher(), Delay {
+    private class Task(val at: Long, val order: Long, val run: Runnable)
+
+    private val tasks = PriorityQueue<Task>(compareBy({ it.at }, { it.order }))
+    private var now = 0L
+    private var count = 0L
+
+    private fun schedule(delay: Long, run: Runnable): Task = synchronized(tasks) { Task(now + delay, count++, run).also { tasks += it } }
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        schedule(0L, block)
+    }
+
+    override fun scheduleResumeAfterDelay(timeMillis: Long, continuation: CancellableContinuation<Unit>) {
+        val task = schedule(timeMillis, Runnable { continuation.resume(Unit) })
+        continuation.invokeOnCancellation { synchronized(tasks) { tasks -= task } }
+    }
+
+    fun advanceTo(ms: Long) {
+        while (true) {
+            val next = synchronized(tasks) {
+                tasks.peek()?.takeIf { it.at <= ms }?.also {
+                    tasks.poll()
+                    now = maxOf(now, it.at)
+                }
+            } ?: break
+            next.run.run()
+        }
+        synchronized(tasks) { now = ms }
+    }
+}
 
 /**
  * One Compose scene on a frame clock of its own: [advance] steps it forward in fixed
- * slices, so whatever runs on the frame clock (the stage's brain, pose animators) comes
- * out the same on every run, however long a frame takes to draw.
+ * slices, so whatever runs in it (the stage's brain, pose animators, delays) moves at the
+ * same pace on every run, however long a frame takes to draw.
  */
 class Clocked(
     ctx: Context,
@@ -54,13 +101,15 @@ class Clocked(
     density: Float,
     content: @Composable () -> Unit,
 ) : AutoCloseable {
-    private val scene = ImageComposeScene(width = width, height = height, density = Density(density)) {
+    private val time = SceneTime()
+    private val scene = ImageComposeScene(width = width, height = height, density = Density(density), coroutineContext = time) {
         CompositionLocalProvider(LocalContext provides ctx) { BuddyTheme(palette) { content() } }
     }
     var ms = 0L
         private set
 
     init {
+        time.advanceTo(0L)
         scene.render(0L)
     }
 
@@ -69,6 +118,7 @@ class Clocked(
         while (left > 0L) {
             val s = minOf(stepMs, left)
             this.ms += s
+            time.advanceTo(this.ms)
             scene.render(this.ms * 1_000_000L)
             left -= s
         }
@@ -105,6 +155,7 @@ class Staged(
     seed: Long,
     val mood: MutableState<Mood>,
     focusAnchorId: String? = null,
+    home: Boolean = false,
     screen: @Composable () -> Unit,
 ) : AutoCloseable {
     var frame: CreatureFrame? = null
@@ -125,7 +176,7 @@ class Staged(
     }
 
     val clocked = Clocked(ctx, palette, width, height, density) {
-        CreatureStage(mood = mood.value, active = true, focusAnchorId = focusAnchorId, script = script) { screen() }
+        CreatureStage(mood = mood.value, active = true, focusAnchorId = focusAnchorId, size = if (home) CREATURE_HOME_SIZE else CREATURE_SIZE, script = script) { screen() }
     }
 
     /** Steps on until [until] holds or [maxMs] passes; returns whether it held. */
@@ -168,7 +219,7 @@ fun Staged.toss(dx: Float, dy: Float, vx: Float, vy: Float, liftMs: Long = 360L)
     }
 }
 
-/** Every expression in a grid, named, in Ink. */
+/** Every expression in a grid, named. */
 fun expressionSheet(ctx: Context): BufferedImage {
     val cols = 4
     val rows = (Expression.entries.size + cols - 1) / cols
@@ -178,7 +229,7 @@ fun expressionSheet(ctx: Context): BufferedImage {
     val density = 1.5f
     val w = ((cols * cellW + 2 * pad) * density).toInt()
     val h = ((rows * cellH + 2 * pad + 56) * density).toInt()
-    return Clocked(ctx, Palettes.ink, w, h, density) {
+    return Clocked(ctx, Palettes.light, w, h, density) {
         val p = LocalPalette.current
         Column(Modifier.fillMaxSize().background(p.background).padding(pad.dp)) {
             BasicText("buddy's sixteen faces", style = Type.voice.copy(color = p.text))
@@ -213,10 +264,11 @@ fun moodCycle(ctx: Context, holdMs: Long = 1300L): List<BufferedImage> {
     )
     // Starts from the last face, so the loop's seam is a transition like every other.
     val animator = PoseAnimator(order.last().pose)
+    val spinner = Spinner()
     val pose = mutableStateOf(order.last().pose)
     val label = mutableStateOf(order.last())
     val frames = ArrayList<BufferedImage>()
-    Clocked(ctx, Palettes.ink, 300, 300, 1f) {
+    Clocked(ctx, Palettes.light, 300, 300, 1f) {
         val p = LocalPalette.current
         Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -235,7 +287,7 @@ fun moodCycle(ctx: Context, holdMs: Long = 1300L): List<BufferedImage> {
             var held = 0L
             while (held < holdMs) {
                 val animated = animator.step(GIF_FRAME_MS.toFloat())
-                pose.value = animated.breathing((clock % BREATH_MS) / BREATH_MS.toFloat())
+                pose.value = animated.alive(e, clock, 0f, spinner.step(GIF_FRAME_MS.toFloat(), on = e == Expression.WORKING))
                 scene.advance(GIF_FRAME_MS)
                 frames += scene.capture()
                 held += GIF_FRAME_MS
@@ -245,6 +297,3 @@ fun moodCycle(ctx: Context, holdMs: Long = 1300L): List<BufferedImage> {
     }
     return frames
 }
-
-/** True once the creature is out walking about on its own. */
-val CreatureFrame.wandering: Boolean get() = behaviour == Behaviour.WANDER

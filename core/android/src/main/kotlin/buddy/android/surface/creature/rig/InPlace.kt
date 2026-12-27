@@ -1,7 +1,6 @@
 package buddy.android.surface.creature.rig
 
 import buddy.android.surface.creature.Mood
-import buddy.android.surface.creature.glow
 
 /**
  * The creature where it cannot move: the lock screen, the always-on display and the boot
@@ -24,8 +23,8 @@ object InPlace {
 
     /**
      * How wide the face square is, as a share of the screen's shorter side: 300 px on the
-     * boot animation's 720 px frame. Big enough to read across a room, small enough that the
-     * glow and the zzz stay on screen.
+     * boot animation's 720 px frame. Big enough to read across a room, small enough to
+     * sit calmly in the dark.
      */
     const val FACE_ACROSS = 5f / 12f
 
@@ -46,35 +45,18 @@ object InPlace {
 
     /**
      * The face for [mood] on a locked phone. Only three moods reach it (see
-     * `LockFace.State`), but any mood gets a sensible face.
-     *
-     * - RESTING: the resting pose; the caller adds breath and blinks.
-     * - NEEDS_YOU: the eyes lift and the brows come up in full ink (on the app they are
-     *   half ink, which on a black field reads as grey smudges).
-     * - ASLEEP: eyes shut, with a faint zzz.
+     * `LockFace.State`), but any mood gets a sensible face: the app's own, except that the
+     * zzz of [Mood.ASLEEP] is faint.
      */
     fun pose(mood: Mood): Pose {
         val p = mood.expression().pose
-        return when (mood) {
-            Mood.NEEDS_YOU -> p.copy(
-                leftBrow = p.leftBrow.copy(visible = 1f),
-                rightBrow = p.rightBrow.copy(visible = 1f),
-            )
-            Mood.ASLEEP -> p.copy(accentAmount = ZZZ_FAINT)
-            else -> p
-        }
+        return if (mood == Mood.ASLEEP) p.copy(accentAmount = ZZZ_FAINT) else p
     }
-
-    /**
-     * How much glow shows behind the face, 0 to 1. Only something waiting warms it: a glow
-     * at rest would be a summons, and one at night doubly so.
-     */
-    fun glow(mood: Mood): Float = if (mood == Mood.NEEDS_YOU) mood.glow else 0f
 
     /** Whether [mood] breathes in place. */
     fun breathes(mood: Mood): Boolean = mood == Mood.RESTING
 
-    /** Whether [mood] blinks. Shut eyes and the halo pose don't. */
+    /** Whether [mood] blinks. Shut and smiling eyes don't. */
     fun blinks(mood: Mood): Boolean = mood != Mood.ASLEEP && mood != Mood.DONE
 
     /**
@@ -92,8 +74,10 @@ object InPlace {
  * draws what these return.
  */
 object Boot {
-    /** The eyes before they open: shut lines on an unsquashed body, no zzz. */
-    val SHUT: Pose = Expression.ASLEEP.pose.copy(body = Body(), accent = Accent.NONE, accentAmount = 0f)
+    /** Before he wakes: a rounded square, eyes shut. The wake melts it into him. */
+    val SHUT: Pose = Expression.RESTING.pose.let {
+        it.copy(body = it.body.copy(shapes = ShapeMix.of(BodyShape.SQUARE))).blinked(1f)
+    }
 
     /** The resting face the wake ends on, and the lock screen starts with. */
     val AWAKE: Pose get() = InPlace.pose(Mood.RESTING)
@@ -101,24 +85,27 @@ object Boot {
     /**
      * One frame of the wake.
      *
-     * @param pose the face, shut lines opening into resting bars.
-     * @param featureAlpha how far the strokes have faded up on black, 0..1.
+     * @param pose the creature, square and shut opening into the resting sun.
+     * @param featureAlpha how far the eyes have faded up on the body, 0..1.
      * @param bodyGrow how big the body is, 0 (nothing) to 1 (the resting body).
      */
     data class Frame(val pose: Pose, val featureAlpha: Float, val bodyGrow: Float)
 
     /**
-     * The wake, [t] 0..1: the shut strokes fade up on black, the body grows out from behind
-     * them, and the eyes open as it arrives. At 1 the frame is exactly [AWAKE] at full size.
+     * The wake, [t] 0..1: a rounded square grows out of the black, melts into the scalloped
+     * sun, and two eyes appear shut and open. At 1 the frame is exactly [AWAKE] at full size.
      */
     fun wake(t: Float): Frame {
-        val appear = ((t / 0.3f).coerceIn(0f, 1f))
-        val grow = ((t - 0.25f) / 0.45f).coerceIn(0f, 1f)
-        val opening = ((t - 0.6f) / 0.4f).coerceIn(0f, 1f)
+        fun part(from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
+        val melt = Easing.inOutCubic(part(0.22f, 0.62f))
+        val open = Easing.outCubic(part(0.78f, 1f))
+        val pose = if (t >= 1f) AWAKE else lerp(SHUT, AWAKE, open).let {
+            it.copy(body = it.body.copy(shapes = ShapeMix.lerp(SHUT.body.shapes, AWAKE.body.shapes, melt)))
+        }
         return Frame(
-            pose = lerp(SHUT, AWAKE, Easing.outCubic(opening)),
-            featureAlpha = appear,
-            bodyGrow = Easing.outCubic(grow),
+            pose = pose,
+            featureAlpha = part(0.6f, 0.72f),
+            bodyGrow = lerp(0.62f * Easing.outCubic(part(0f, 0.25f)), 1f, melt),
         )
     }
 
