@@ -12,13 +12,13 @@ from the face that follows it. `Boot.wake(t)` and `Boot.loop(frame, frames)` (in
 Java2D implementation of the rig's `RigCanvas` and `RigDraw`, the same calls the phone's
 painters answer. Only `creature/rig/**` and `CreatureState.kt` are compiled in here;
 everything else under `core/android` needs Compose or the framework, neither of which
-exists at this point in a boot. No grain: the body is flat ink here, as on the lock screen.
+exists at this point in a boot. He wears the same white halftone skin (`rig/Skin.kt`) as on the lock screen.
 
 Two parts, which is the format surfaceflinger reads from `desc.txt`:
 
 | Part | Plays | What |
 |---|---|---|
-| `part0` | once | Black. The shut eyes fade up, the body grows out behind them, the eyes open (`InPlace.SHUT` eases into the resting pose, `InPlace.AWAKE`). |
+| `part0` | once | Black. A rounded square grows out of it, melts into the scalloped sun he is, and his eyes appear shut and open (`Boot.SHUT` eases into the resting pose, `Boot.AWAKE`). |
 | `part1` | loops | One breath (`InPlace.BREATH_MS`, the lock screen's breath) with one blink, until the system is up. |
 
 It ends on the same frame the lock screen begins with — the resting pose,

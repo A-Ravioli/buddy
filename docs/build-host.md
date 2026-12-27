@@ -49,7 +49,7 @@ Then, in order:
 
 | What | How it should go |
 |---|---|
-| Power on | buddy's eyes open on black, he breathes, and the wake-up takes over without a cut |
+| Power on | a white square on black melts into buddy, his eyes open and he breathes; on a new phone the wake-up then starts on the light (or dark) page |
 | First boot | The walk-through is the setup: Wi-Fi and a PIN in his voice, no wizard |
 | Home | buddy. Swipe up does nothing; there is no app grid |
 | The shade | Does not pull down. Nothing rings or peeks on its own |
@@ -57,7 +57,7 @@ Then, in order:
 | The network | Say "wifi". His picker, not a panel |
 | An app | Say "open Monzo". It opens; there is no other way in |
 | Lock it | His face on black. Nothing else. `adb shell settings get global buddy_lock_face` reads `rest` |
-| Make something wait | The eyes lift and the glow warms, with no word of the message on screen |
+| Make something wait | The eyes go wide and an exclamation mark appears beside him, with no word of the message on screen |
 | Quiet hours | The eyes are shut, and nothing chimes, whatever is waiting |
 | Always-on | The same face, dimmed, blinking rarely |
 | Call it | The call screen comes up over the lock screen, with the caller's name |
