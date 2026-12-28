@@ -1,9 +1,10 @@
 package buddy.android.surface.creature.rig
 
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.max
 import kotlin.math.sin
 
 /** An axis-aligned box in face units. */
@@ -22,9 +23,6 @@ data class Layout(
     val body: BodyPlace,
     val leftEye: EyePlace,
     val rightEye: EyePlace,
-    val leftBrow: BrowPlace,
-    val rightBrow: BrowPlace,
-    val mouth: MouthPlace,
     val accent: AccentPlace,
 ) {
     /** Every visible part's bounding box, rotation included. */
@@ -32,19 +30,52 @@ data class Layout(
         add(body.box)
         add(leftEye.box)
         add(rightEye.box)
-        if (leftBrow.alpha > 0f) add(leftBrow.box)
-        if (rightBrow.alpha > 0f) add(rightBrow.box)
-        if (mouth.shapes.weight(MouthShape.NONE) < 1f) add(mouth.box)
         if (accent.amount > 0f) addAll(accent.boxes)
     }
 }
 
-/** An ellipse centred at [cx], [cy]; [rotation] degrees clockwise. */
-data class BodyPlace(val cx: Float, val cy: Float, val rx: Float, val ry: Float, val rotation: Float) {
-    val box: Box get() = rotatedEllipseBox(cx, cy, rx, ry, rotation)
+/**
+ * The body's outline: [shapes] turned by [spin], stretched to [rx] x [ry], turned by
+ * [rotation] (the lean) and centred at [cx], [cy]. Degrees are clockwise.
+ */
+data class BodyPlace(
+    val cx: Float,
+    val cy: Float,
+    val rx: Float,
+    val ry: Float,
+    val rotation: Float,
+    val shapes: ShapeMix<BodyShape>,
+    val spin: Float,
+) {
+    private val spinCos = cos(rad(spin))
+    private val spinSin = sin(rad(spin))
+    private val leanCos = cos(rad(rotation))
+    private val leanSin = sin(rad(rotation))
+
+    /** Outline point [i] of [Shapes.N], handed to [at] in face units. */
+    inline fun outline(i: Int, at: (x: Float, y: Float) -> Unit) {
+        val k = i % Shapes.N
+        val r = Shapes.radius(shapes, k)
+        at(pointX(k, r), pointY(k, r))
+    }
+
+    @PublishedApi internal fun pointX(i: Int, r: Float): Float = cx + localX(i, r) * leanCos - localY(i, r) * leanSin
+    @PublishedApi internal fun pointY(i: Int, r: Float): Float = cy + localX(i, r) * leanSin + localY(i, r) * leanCos
+
+    private fun localX(i: Int, r: Float) = r * (Shapes.COS[i] * spinCos - Shapes.SIN[i] * spinSin) * rx
+    private fun localY(i: Int, r: Float) = r * (Shapes.COS[i] * spinSin + Shapes.SIN[i] * spinCos) * ry
+
+    val box: Box
+        get() {
+            var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
+            for (i in 0 until Shapes.N) outline(i) { x, y ->
+                l = min(l, x); t = min(t, y); r = max(r, x); b = max(b, y)
+            }
+            return Box(l, t, r, b)
+        }
 }
 
-/** [rotation] already includes the body's lean. */
+/** [rotation] already includes the body's lean and the roll of the look. */
 data class EyePlace(
     val shapes: ShapeMix<EyeShape>,
     val cx: Float,
@@ -57,62 +88,24 @@ data class EyePlace(
     val box: Box get() = rotatedRectBox(cx, cy, w / 2f, h / 2f, rotation)
 }
 
-data class BrowPlace(
-    val cx: Float,
-    val cy: Float,
-    val length: Float,
-    val rotation: Float,
-    val curve: Float,
-    val thickness: Float,
-    val alpha: Float,
-) {
-    val box: Box
-        get() = rotatedRectBox(cx, cy, length / 2f, thickness / 2f + abs(curve) * RigLayout.BROW_BOW, rotation)
-}
-
-data class MouthPlace(
-    val shapes: ShapeMix<MouthShape>,
-    val cx: Float,
-    val cy: Float,
-    val width: Float,
-    val curve: Float,
-    val open: Float,
-    val rotation: Float,
-) {
-    /** How far the curve bows from the chord, in units (positive: the middle sits lower, a smile). */
-    val bow: Float get() = curve * width * RigLayout.MOUTH_BOW
-
-    /** Height of the O when [open] is 1. */
-    val openHeight: Float get() = open * RigLayout.MOUTH_O_HEIGHT
-
-    val box: Box
-        get() {
-            val half = max(abs(bow), openHeight / 2f) + RigLayout.STROKE / 2f
-            return rotatedRectBox(cx, cy, width / 2f + RigLayout.STROKE / 2f, half, rotation)
-        }
-}
-
 /**
- * The accent's marks. For [Accent.HALO_SPARKLE]: [ring] is the halo ellipse over the head
- * and [marks] are the three sparkle ticks above it (each a line, as x1, y1, x2, y2). Other
- * accents are glyphs drawn in [glyph], the empty corner up and right of the head.
+ * The accent's marks. [Accent.SPARKLE] is four ticks off the shoulders ([marks], each a line
+ * as x1, y1, x2, y2); the others are glyphs drawn in [glyph], up and right of the head.
  */
 data class AccentPlace(
     val accent: Accent,
     val amount: Float,
-    val ring: BodyPlace?,
     val marks: List<FloatArray>,
     val glyph: Box?,
 ) {
     val boxes: List<Box>
         get() = buildList {
-            ring?.let { add(it.box) }
             for (m in marks) add(Box(min(m[0], m[2]), min(m[1], m[3]), max(m[0], m[2]), max(m[1], m[3])))
             glyph?.let { add(it) }
         }
 
     override fun equals(other: Any?): Boolean =
-        other is AccentPlace && accent == other.accent && amount == other.amount && ring == other.ring &&
+        other is AccentPlace && accent == other.accent && amount == other.amount &&
             glyph == other.glyph && marks.size == other.marks.size &&
             marks.indices.all { marks[it].contentEquals(other.marks[it]) }
 
@@ -126,108 +119,95 @@ object RigLayout {
     /** The foot: the body stands here whatever its radius or squash. */
     const val GROUND = CENTRE + BODY_RADIUS
 
-    /** Eye seats relative to the body centre, at rest. */
-    const val EYE_SPREAD = 5.5f
-    const val EYE_RISE = 1f
-    /** Brows sit this far above the top of their eye. */
-    const val BROW_GAP = 2.5f
-    const val BROW_THICKNESS = 2.5f
-    const val BROW_BOW = 1.5f
-    /** The mouth sits this far below the body centre. */
-    const val MOUTH_DROP = 8f
-    const val MOUTH_BOW = 0.3f
-    const val MOUTH_O_HEIGHT = 5f
-    const val STROKE = 2f
+    /** How far each eye sits from the middle of the face, looking ahead. */
+    const val EYE_SPREAD = 4.3f
+    /** And how far below it. */
+    const val EYE_DROP = 0.4f
 
-    /** How far full gaze slides the eyes and brows; the mouth follows by [MOUTH_GAZE]. */
-    const val GAZE_SHIFT = 1.5f
-    const val MOUTH_GAZE = 0.5f
+    /** The ball the face is on: its radius, and how far full gaze turns it, in degrees. */
+    const val FACE_BALL = 15f
+    const val YAW = 27f
+    const val PITCH = 25f
+    /** How far the head rolls into a full sideways look. */
+    const val ROLL = 8f
 
     val FACE = Box(0f, 0f, UNITS, UNITS)
+
+    /** Where the glyph accents go. A pose that shows one has a slightly smaller body to make room. */
+    private val GLYPH = Box(29.5f, 0.4f, 39.4f, 14f)
+
+    /** Angles (from straight up, degrees) of the sparkle ticks, and how far out they run. */
+    private val SPARKLES = floatArrayOf(-58f, -36f, 36f, 58f)
 
     fun of(pose: Pose): Layout {
         val b = pose.body
         val rx = b.radius * b.squashX
         val ry = b.radius * b.squashY
+        var faceDy = 0f
+        var centreDy = 0f
+        for ((shape, w) in b.shapes.weights) {
+            faceDy += shape.faceDy * w
+            centreDy += shape.centreDy * w
+        }
         val cx = CENTRE
-        val cy = GROUND - ry
-        val lean = b.lean
-        val gx = pose.gazeX.coerceIn(-1f, 1f) * GAZE_SHIFT
-        val gy = pose.gazeY.coerceIn(-1f, 1f) * GAZE_SHIFT
-
-        // A part placed at (x, y) relative to the unleant body centre, then turned with the lean.
-        fun place(x: Float, y: Float): Pair<Float, Float> = rotate(cx + x * b.squashX, cy + y * b.squashY, cx, cy, lean)
+        val cy = GROUND - ry + centreDy * ry
+        val size = b.radius / BODY_RADIUS
+        val gx = pose.gazeX.coerceIn(-1f, 1f)
+        val gy = pose.gazeY.coerceIn(-1f, 1f)
+        val turn = b.lean + gx * ROLL
 
         fun eye(e: Eye, side: Float): EyePlace {
-            val (x, y) = place(side * EYE_SPREAD + e.dx + gx, -EYE_RISE + e.dy + gy)
-            return EyePlace(e.shapes, x, y, e.w, e.h, e.tilt + lean, e.lid.coerceIn(0f, 1f))
+            // Where it sits on the ball looking ahead, then turned by the gaze.
+            val across = asin(((side * EYE_SPREAD + e.dx) / FACE_BALL).coerceIn(-0.95f, 0.95f))
+            val down = asin(((EYE_DROP + e.dy + faceDy) / FACE_BALL).coerceIn(-0.95f, 0.95f))
+            val a = across + rad(gx * YAW)
+            val d = down + rad(gy * PITCH)
+            val x = FACE_BALL * sin(a) * size * b.squashX
+            val y = FACE_BALL * sin(d) * size * b.squashY
+            val r = rad(turn)
+            return EyePlace(
+                shapes = e.shapes,
+                cx = cx + x * cos(r) - y * sin(r),
+                cy = cy + x * sin(r) + y * cos(r),
+                w = e.w * size * cos(a) / cos(across),
+                h = e.h * size * cos(d) / cos(down),
+                rotation = e.tilt + turn,
+                lid = e.lid.coerceIn(0f, 1f),
+            )
         }
-
-        fun brow(br: Brow, e: Eye, side: Float): BrowPlace {
-            val ey = -EYE_RISE + e.dy + gy
-            val (x, y) = place(side * EYE_SPREAD + e.dx + gx, ey - e.h / 2f - BROW_GAP + br.dy)
-            return BrowPlace(x, y, br.length, br.tilt + lean, br.curve, BROW_THICKNESS, br.visible.coerceIn(0f, 1f))
-        }
-
-        val m = pose.mouth
-        val (mx, my) = place(gx * MOUTH_GAZE, MOUTH_DROP + gy * MOUTH_GAZE)
-        val bodyTop = cy - ry
 
         val accent = when (pose.accent) {
-            Accent.NONE -> AccentPlace(Accent.NONE, 0f, null, emptyList(), null)
-            Accent.HALO_SPARKLE -> {
-                // Over the head, kept inside the face when the body is tall.
-                val hy = max(bodyTop - 1.5f, 2.2f)
-                val ring = BodyPlace(cx, hy, 7f, 1.6f, lean)
-                val marks = listOf(
-                    floatArrayOf(7f, 5.5f, 9f, 7.5f),
-                    floatArrayOf(4.5f, 11f, 7f, 11.5f),
-                    floatArrayOf(33f, 5.5f, 31f, 7.5f),
-                )
-                AccentPlace(Accent.HALO_SPARKLE, pose.accentAmount, ring, marks, null)
-            }
-            else -> AccentPlace(pose.accent, pose.accentAmount, null, emptyList(), Box(31f, 1f, 38f, 9f))
+            Accent.NONE -> AccentPlace(Accent.NONE, 0f, emptyList(), null)
+            Accent.SPARKLE -> AccentPlace(
+                Accent.SPARKLE,
+                pose.accentAmount,
+                SPARKLES.map {
+                    val r = rad(it)
+                    floatArrayOf(cx + 18.8f * sin(r), 22f - 18.8f * cos(r), cx + 21.6f * sin(r), 22f - 21.6f * cos(r))
+                },
+                null,
+            )
+            else -> AccentPlace(pose.accent, pose.accentAmount, emptyList(), GLYPH)
         }
 
         return Layout(
-            body = BodyPlace(cx, cy, rx, ry, lean),
+            body = BodyPlace(cx, cy, rx, ry, b.lean, b.shapes, b.spin),
             leftEye = eye(pose.leftEye, -1f),
             rightEye = eye(pose.rightEye, 1f),
-            leftBrow = brow(pose.leftBrow, pose.leftEye, -1f),
-            rightBrow = brow(pose.rightBrow, pose.rightEye, 1f),
-            mouth = MouthPlace(m.shapes, mx, my, m.width, m.curve, m.open, lean),
             accent = accent,
         )
     }
 
     /** True when every visible part of [pose] stays inside the 40 x 40 face. */
     fun fits(pose: Pose): Boolean = of(pose).boxes().all { it.inside(FACE, slack = 0.01f) }
-
-    private fun rotate(x: Float, y: Float, ox: Float, oy: Float, degrees: Float): Pair<Float, Float> {
-        if (degrees == 0f) return x to y
-        val r = Math.toRadians(degrees.toDouble())
-        val c = cos(r).toFloat()
-        val s = sin(r).toFloat()
-        val dx = x - ox
-        val dy = y - oy
-        return (ox + dx * c - dy * s) to (oy + dx * s + dy * c)
-    }
 }
+
+private fun rad(degrees: Float): Float = degrees * (Math.PI.toFloat() / 180f)
 
 private fun rotatedRectBox(cx: Float, cy: Float, hw: Float, hh: Float, degrees: Float): Box {
-    val r = Math.toRadians(degrees.toDouble())
-    val c = abs(cos(r)).toFloat()
-    val s = abs(sin(r)).toFloat()
+    val c = abs(cos(rad(degrees)))
+    val s = abs(sin(rad(degrees)))
     val ex = hw * c + hh * s
     val ey = hw * s + hh * c
-    return Box(cx - ex, cy - ey, cx + ex, cy + ey)
-}
-
-private fun rotatedEllipseBox(cx: Float, cy: Float, rx: Float, ry: Float, degrees: Float): Box {
-    val r = Math.toRadians(degrees.toDouble())
-    val c = cos(r)
-    val s = sin(r)
-    val ex = kotlin.math.sqrt(rx * rx * c * c + ry * ry * s * s).toFloat()
-    val ey = kotlin.math.sqrt(rx * rx * s * s + ry * ry * c * c).toFloat()
     return Box(cx - ex, cy - ey, cx + ex, cy + ey)
 }

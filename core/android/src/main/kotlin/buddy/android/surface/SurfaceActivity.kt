@@ -1,14 +1,17 @@
 package buddy.android.surface
 
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -16,8 +19,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import buddy.android.BuddyApp
 import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.stage.CREATURE_HOME_SIZE
+import buddy.android.surface.creature.stage.CREATURE_SIZE
 import buddy.android.surface.creature.stage.CreatureStage
 import buddy.android.surface.home.HomeScreen
 import buddy.android.surface.home.NetworkScreen
@@ -26,6 +32,8 @@ import buddy.android.surface.home.TimelineScreen
 import buddy.android.surface.onboarding.Onboarding
 import buddy.android.surface.setup.Provisioning
 import buddy.android.surface.theme.BuddyTheme
+import buddy.android.surface.theme.Look
+import buddy.android.surface.theme.Palette
 import buddy.android.surface.theme.Palettes
 import buddy.android.ui.TimelineActivity
 import java.util.Locale
@@ -34,7 +42,7 @@ import java.util.Locale
  * The home screen of the phone. There is nothing behind it.
  *
  * First run: buddy wakes up and walks the user through moving in. After that: the chat,
- * with the creature roaming on a [CreatureStage] over every screen; hold it to talk.
+ * with the creature living on a [CreatureStage] over every screen; hold it to talk.
  * Long-press the wordmark for the playground.
  */
 class SurfaceActivity : ComponentActivity() {
@@ -49,13 +57,15 @@ class SurfaceActivity : ComponentActivity() {
         window.setDecorFitsSystemWindows(false)
         prefs = SurfacePrefs(this)
         setContent {
+            var look by remember { mutableStateOf(prefs.look) }
+            val palette = Palettes.of(look, isSystemInDarkTheme())
+            LaunchedEffect(palette) { wear(palette) }
             var onboarded by remember { mutableStateOf(prefs.onboarded) }
             if (!onboarded) {
-                // The first run is black and white whatever the scheme; colour comes after.
                 // On a phone that has never been set up buddy is also the setup wizard, so
                 // the walk-through carries the Wi-Fi and lock steps (see SetupController).
                 val needsSetup = remember { Provisioning.needsSetup(this) }
-                BuddyTheme(Palettes.mono) {
+                BuddyTheme(palette) {
                     // Onboarding choreographs its own buddy step by step, so the stage is
                     // there (its obstacles register) but keeps its creature hidden: one face.
                     CreatureStage(mood = Mood.RESTING, active = resumed.value, showCreature = false) {
@@ -70,9 +80,16 @@ class SurfaceActivity : ComponentActivity() {
                     }
                 }
             } else {
-                BuddyTheme(Palettes.of(prefs.scheme, prefs.accentIndex)) { Surface() }
+                BuddyTheme(palette) { Surface(look) { look = it; prefs.look = it } }
             }
         }
+    }
+
+    /** The window behind the surface, and the system bars over it, in the same look. */
+    private fun wear(palette: Palette) {
+        window.setBackgroundDrawable(ColorDrawable(palette.background.toArgb()))
+        val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (palette.dark) 0 else lightBars, lightBars)
     }
 
     override fun onResume() {
@@ -97,7 +114,7 @@ class SurfaceActivity : ComponentActivity() {
     private enum class Screen { HOME, TIMELINE, PLAYGROUND, NETWORK }
 
     @Composable
-    private fun Surface() {
+    private fun Surface(look: Look, onLook: (Look) -> Unit) {
         val state by SurfaceStore.state.collectAsState()
         val mood by SurfaceStore.mood.collectAsState()
         val prefill by SurfaceStore.prefill.collectAsState()
@@ -116,21 +133,25 @@ class SurfaceActivity : ComponentActivity() {
             if (asked != null) SurfaceStore.asked.value = null
         }
 
-        // One creature for every screen, so it keeps its place and mood across them. It only
-        // walks to a card on home, where the cards are.
+        // One creature for every screen, so he keeps his mood across them. He only walks to a
+        // card on home, where the cards are, and only an empty home has room for all of him.
+        val home = screen == Screen.HOME
         CreatureStage(
             mood = if (state.locked) Mood.ASLEEP else mood,
             active = resumed.value,
-            focusAnchorId = if (screen == Screen.HOME) state.focusAnchorId else null,
-            onHoldStart = { SurfaceStore.holdStart(); startListening() },
-            onHoldEnd = { stopListening(); SurfaceStore.holdEnd() },
+            focusAnchorId = if (home) state.focusAnchorId else null,
+            onHoldStart = ::holdStart,
+            onHoldEnd = ::holdEnd,
+            // The playground has a buddy of its own to poke at: one face at a time.
+            showCreature = screen != Screen.PLAYGROUND,
+            size = if (home && state.quiet) CREATURE_HOME_SIZE else CREATURE_SIZE,
         ) {
-            SurfaceScreen(screen, state, mood, prefill) { screen = it }
+            SurfaceScreen(screen, state, mood, prefill, look, onLook) { screen = it }
         }
     }
 
     @Composable
-    private fun SurfaceScreen(screen: Screen, state: buddy.android.surface.home.SurfaceState, mood: Mood, prefill: String, go: (Screen) -> Unit) {
+    private fun SurfaceScreen(screen: Screen, state: buddy.android.surface.home.SurfaceState, mood: Mood, prefill: String, look: Look, onLook: (Look) -> Unit, go: (Screen) -> Unit) {
         when (screen) {
             Screen.HOME -> HomeScreen(
                 state = state,
@@ -142,10 +163,14 @@ class SurfaceActivity : ComponentActivity() {
                 onSend = SurfaceStore::say,
                 onTimeline = { go(Screen.TIMELINE) },
                 onPlayground = { go(Screen.PLAYGROUND) },
+                onHoldStart = ::holdStart,
+                onHoldEnd = ::holdEnd,
             )
             Screen.TIMELINE -> TimelineScreen(state.timeline, onBack = { go(Screen.HOME) }, onUndo = SurfaceStore::undo)
             Screen.NETWORK -> NetworkScreen(onBack = { go(Screen.HOME) })
             Screen.PLAYGROUND -> PlaygroundScreen(
+                look = look,
+                onLook = onLook,
                 onBack = { go(Screen.HOME) },
                 onRawTimeline = { startActivity(Intent(this, TimelineActivity::class.java)) },
             )
@@ -154,16 +179,26 @@ class SurfaceActivity : ComponentActivity() {
 
     // ---- hold to talk: the same on-device recogniser and the same command path as the earbuds
 
+    private fun holdStart() {
+        SurfaceStore.holdStart()
+        startListening()
+    }
+
+    private fun holdEnd() {
+        stopListening()
+        SurfaceStore.holdEnd()
+    }
+
     private fun startListening() {
-        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) return
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) return SurfaceStore.heardNothing()
         val r = recognizer ?: SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { recognizer = it }
         r.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
                 val text = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 Log.i(BuddyApp.TAG, "surface heard: $text")
-                if (text.isNotBlank()) SurfaceStore.say(text)
+                if (text.isNotBlank()) SurfaceStore.say(text) else SurfaceStore.heardNothing()
             }
-            override fun onError(error: Int) = Unit
+            override fun onError(error: Int) = SurfaceStore.heardNothing()
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
             override fun onRmsChanged(rmsdB: Float) = Unit

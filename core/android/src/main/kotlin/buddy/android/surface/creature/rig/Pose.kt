@@ -1,36 +1,30 @@
 package buddy.android.surface.creature.rig
 
 /*
- * The creature's face as data, in a 40 x 40 face space.
+ * The creature as data, in a 40 x 40 face space: a soft body and two eyes. He has no mouth
+ * and no brows; everything he says, he says with his eyes, his shape and how he moves.
  *
  * Pure Kotlin, no Android and no Compose: the app's Compose painter, the lock screen's
  * Canvas view and the boot animation all compile this package and read only [Pose]
- * (resolved to concrete shapes by [RigLayout]), so the three drawings are one face.
+ * (resolved to concrete shapes by [RigLayout]), so the three drawings are one creature.
  *
- * Shapes never switch outright. Each eye and the mouth carry a [ShapeMix]: a weight per
- * shape, summing to 1. A settled pose has all its weight on one shape; mid-change the
- * weight is shared and the painter cross-fades the shapes it names. Because the weights
- * lerp like any other number, a change can be retargeted half way and still not pop.
+ * Shapes never switch outright. The body and each eye carry a [ShapeMix]: a weight per
+ * shape, summing to 1. A settled part has all its weight on one shape; mid-change the weight
+ * is shared. Because the weights lerp like any other number, a change can be retargeted half
+ * way and still not pop.
  */
 
 enum class EyeShape {
-    /** Today's rounded vertical stroke. */
-    BAR,
-    /** A filled ellipse: tall for proud, round for skeptical. */
+    /** The open eye: a soft upright oval, any size. Blinks. */
     OVAL,
-    /** A small round pupil (deadpan, dizzy). */
-    DOT,
-    /** Lid down: flat top, round bottom (the wink's closed side). */
-    HALF_MOON,
-    /** A flat line (asleep). */
-    CLOSED,
-    /** The happy upward arc (giggle). */
-    ARC,
+    /** Happy: an arc bowing up. */
+    SMILE,
+    /** Asleep: a small arc bowing down. */
+    SLEEP,
 }
 
-enum class MouthShape { NONE, DASH, FROWN, SMILE, O }
-
-enum class Accent { NONE, HALO_SPARKLE, SWEAT, ZZZ, QUESTION, EXCLAIM }
+/** A mark beside the head, in the text colour. */
+enum class Accent { NONE, SPARKLE, ZZZ, QUESTION, EXCLAIM }
 
 /**
  * Weights over the values of one shape enum. A settled part is [of] a single shape;
@@ -50,7 +44,7 @@ data class ShapeMix<S : Enum<S>>(val weights: Map<S, Float>) {
         fun <S : Enum<S>> of(shape: S): ShapeMix<S> = ShapeMix(mapOf(shape to 1f))
 
         fun <S : Enum<S>> lerp(a: ShapeMix<S>, b: ShapeMix<S>, t: Float): ShapeMix<S> {
-            if (t <= 0f) return a
+            if (t <= 0f || a == b) return a
             if (t >= 1f) return b
             val out = LinkedHashMap<S, Float>()
             for (k in a.weights.keys + b.weights.keys) {
@@ -63,16 +57,25 @@ data class ShapeMix<S : Enum<S>>(val weights: Map<S, Float>) {
 }
 
 /**
- * The body: a circle of [radius] standing on the bottom of the face (y = 39 when settled),
- * scaled by [squashX] / [squashY] about that foot so squash reads as weight. [lean] is
- * degrees clockwise, applied to the face parts about the body's centre (a head tilt).
+ * The body: [shapes] at [radius], standing on the bottom of the face (y = 39 when settled) and
+ * scaled by [squashX] / [squashY] about that foot, so squash reads as weight. [lean] is
+ * degrees clockwise for body and face together (a head tilt); [spin] turns the body and the
+ * light on it but not the face, which is how he works.
  */
 data class Body(
     val radius: Float = RigLayout.BODY_RADIUS,
     val squashX: Float = 1f,
     val squashY: Float = 1f,
     val lean: Float = 0f,
-)
+    val shapes: ShapeMix<BodyShape> = SUN,
+    val spin: Float = 0f,
+) {
+    val shape: BodyShape get() = shapes.dominant
+
+    private companion object {
+        val SUN = ShapeMix.of(BodyShape.SUN)
+    }
+}
 
 /**
  * One eye. [w] x [h] is the shape's box; [dx] / [dy] move it from its rest seat; [tilt] is
@@ -101,54 +104,25 @@ data class Eye(
 }
 
 /**
- * One brow, above its eye. [visible] 0 hides it (most poses), 1 is full ink; [dy] moves it
- * from its seat (negative is up); [tilt] is degrees clockwise; [curve] bows it, positive up.
- */
-data class Brow(
-    val visible: Float = 0f,
-    val dy: Float = 0f,
-    val tilt: Float = 0f,
-    val length: Float = 8f,
-    val curve: Float = 0f,
-) {
-    companion object {
-        val HIDDEN = Brow()
-    }
-}
-
-/**
- * The mouth, under the eyes. [curve] −1..1 bends it (positive smiles, negative frowns);
- * [open] 0..1 is how round the O is.
- */
-data class Mouth(
-    val shapes: ShapeMix<MouthShape>,
-    val width: Float = 0f,
-    val curve: Float = 0f,
-    val open: Float = 0f,
-) {
-    constructor(shape: MouthShape, width: Float = 0f, curve: Float = 0f, open: Float = 0f) :
-        this(ShapeMix.of(shape), width, curve, open)
-
-    val shape: MouthShape get() = shapes.dominant
-
-    companion object {
-        val NONE = Mouth(MouthShape.NONE)
-    }
-}
-
-/**
- * Everything the painters need. [gazeX] / [gazeY] are −1..1 (right / down positive) and
- * slide the eyes and brows a little, the mouth less. [accentAmount] fades [accent] in.
+ * Everything the painters need. [gazeX] / [gazeY] are −1..1 (right / down positive) and turn
+ * the face as if it were on a ball: the eyes travel, the far one narrows, the head rolls a
+ * little into the look. [accentAmount] fades [accent] in.
  */
 data class Pose(
     val body: Body = Body(),
     val leftEye: Eye,
     val rightEye: Eye,
-    val leftBrow: Brow = Brow.HIDDEN,
-    val rightBrow: Brow = Brow.HIDDEN,
-    val mouth: Mouth = Mouth.NONE,
     val accent: Accent = Accent.NONE,
     val accentAmount: Float = 0f,
     val gazeX: Float = 0f,
     val gazeY: Float = 0f,
 )
+
+/** The same creature in another [shape], with eyes scaled by [eyes] (small creatures need bigger ones to read). */
+fun Pose.shaped(shape: BodyShape, eyes: Float = 1f): Pose = copy(
+    body = body.copy(shapes = ShapeMix.of(shape)),
+    leftEye = leftEye.scaled(eyes),
+    rightEye = rightEye.scaled(eyes),
+)
+
+private fun Eye.scaled(by: Float) = if (by == 1f) this else copy(w = w * by, h = h * by)

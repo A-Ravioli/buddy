@@ -121,4 +121,21 @@ class CreatureRegistryTest {
         assertEquals((base.gazeX + 0.5f).coerceIn(-1f, 1f), p.gazeX, 1e-4f)
         assertEquals(-1f, p.gazeY, 1e-4f)
     }
+
+    @Test
+    fun `home and attention are places, not obstacles`() {
+        val r = CreatureRegistry()
+        r.originX = 10f
+        val home = Any()
+        val caret = Any()
+        r.setHome(home, Rect(110f, 200f, 310f, 400f))
+        r.setAttention(caret, Rect(50f, 900f, 52f, 920f))
+        assertEquals(Rect(100f, 200f, 300f, 400f), r.home)
+        assertEquals(Rect(40f, 900f, 42f, 920f), r.attention)
+        assertEquals(emptyList(), r.obstacles)
+        r.remove(home)
+        r.remove(caret)
+        assertEquals(null, r.home)
+        assertEquals(null, r.attention)
+    }
 }

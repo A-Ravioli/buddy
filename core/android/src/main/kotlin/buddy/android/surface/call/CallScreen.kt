@@ -1,15 +1,12 @@
 package buddy.android.surface.call
 
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,16 +28,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import buddy.android.surface.creature.Creature
-import buddy.android.surface.creature.Gaze
 import buddy.android.surface.creature.Mood
+import buddy.android.surface.kit.Icon
+import buddy.android.surface.kit.IconMark
+import buddy.android.surface.kit.floating
+import buddy.android.surface.kit.pressable
 import buddy.android.surface.theme.LocalPalette
-import buddy.android.surface.theme.SurfaceDomain
 import buddy.android.surface.theme.Type
 
 /**
@@ -49,7 +49,7 @@ import buddy.android.surface.theme.Type
  *
  * buddy holds the dialer role, so this is the only call screen on the phone. It is also
  * the one place the creature is not the point: someone is calling, and the name is what
- * matters. He watches from the top, looking down at it.
+ * matters. He sits above it, ringing with it, then listening.
  */
 @Composable
 fun CallScreen(call: CallUi, onAnswer: () -> Unit, onEnd: () -> Unit, onMute: () -> Unit, onSpeaker: () -> Unit) {
@@ -74,10 +74,9 @@ fun CallScreen(call: CallUi, onAnswer: () -> Unit, onEnd: () -> Unit, onMute: ()
         // middle of it reads as something still loading.
         Spacer(Modifier.weight(0.85f))
         Creature(
-            mood = if (ringing) Mood.NEEDS_YOU else Mood.HOLDING,
-            gaze = Gaze.DOWN,
-            size = 84.dp,
-            glow = ringing,
+            mood = if (ringing) Mood.NEEDS_YOU else Mood.LISTENING,
+            size = 132.dp,
+            ripple = ringing,
         )
         Spacer(Modifier.size(36.dp))
 
@@ -97,8 +96,8 @@ fun CallScreen(call: CallUi, onAnswer: () -> Unit, onEnd: () -> Unit, onMute: ()
 
         if (call.phase == Phase.ACTIVE || call.phase == Phase.HOLDING) {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                Toggle("Mute", call.muted, onMute)
-                Toggle("Speaker", call.speaker, onSpeaker)
+                Toggle(if (call.muted) Icon.MIC_OFF else Icon.MIC, "Mute", call.muted, onMute)
+                Toggle(Icon.SPEAKER, "Speaker", call.speaker, onSpeaker)
             }
             Spacer(Modifier.size(32.dp))
         }
@@ -109,10 +108,10 @@ fun CallScreen(call: CallUi, onAnswer: () -> Unit, onEnd: () -> Unit, onMute: ()
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (ringing) {
-                Big("Decline", p.domain(SurfaceDomain.EMERGENCY), onEnd)
-                Big("Answer", p.bot, onAnswer, pulse = true)
+                Big(Icon.HANG_UP, "Decline", HANG_UP, Color.White, onEnd)
+                Big(Icon.ANSWER, "Answer", p.action, p.onAction, onAnswer, pulse = true)
             } else {
-                Big("End", p.domain(SurfaceDomain.EMERGENCY), onEnd)
+                Big(Icon.HANG_UP, "End", HANG_UP, Color.White, onEnd)
             }
         }
     }
@@ -126,40 +125,43 @@ private fun line(call: CallUi, now: Long): String = when (call.phase) {
     Phase.ACTIVE -> CallStore.elapsed(call.connectedAt, now).ifEmpty { "Connected" }
 }
 
+/** Red, on this screen only: it is the one button here that ends something. */
+private val HANG_UP = Color(0xFFD0403F)
+
 @Composable
-private fun Big(label: String, color: Color, onClick: () -> Unit, pulse: Boolean = false) {
+private fun Big(icon: Icon, label: String, color: Color, on: Color, onClick: () -> Unit, pulse: Boolean = false) {
     val p = LocalPalette.current
     val breath = if (pulse) {
         val transition = rememberInfiniteTransition(label = "answer")
         transition.animateFloat(
-            initialValue = 0.72f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
-            label = "answer-alpha",
+            initialValue = 1f,
+            targetValue = 1.07f,
+            animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "answer-size",
         ).value
     } else {
         1f
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(76.dp).alpha(breath).clip(CircleShape).background(color)
-                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-        )
-        Spacer(Modifier.size(10.dp))
-        BasicText(label, style = Type.button.copy(color = p.muted))
+            Modifier.scale(breath).pressable(label = label, onClick = onClick).size(76.dp).clip(CircleShape).background(color),
+            contentAlignment = Alignment.Center,
+        ) { IconMark(icon, on, size = 34.dp) }
+        Spacer(Modifier.size(12.dp))
+        BasicText(label, style = Type.small.copy(color = p.muted), modifier = Modifier.clearAndSetSemantics { })
     }
 }
 
 @Composable
-private fun Toggle(label: String, on: Boolean, onClick: () -> Unit) {
+private fun Toggle(icon: Icon, label: String, on: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        val look = if (on) Modifier.clip(CircleShape).background(p.action) else Modifier.floating(CircleShape, lift = 8.dp)
         Box(
-            Modifier.size(60.dp).clip(CircleShape)
-                .then(if (on) Modifier.background(p.bot) else Modifier.border(1.dp, p.line, CircleShape))
-                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-        )
-        Spacer(Modifier.size(8.dp))
-        BasicText(label, style = Type.small.copy(color = if (on) p.text else p.muted))
+            Modifier.pressable(label = if (on) "$label, on" else "$label, off", onClick = onClick).size(64.dp).then(look),
+            contentAlignment = Alignment.Center,
+        ) { IconMark(icon, if (on) p.onAction else p.text, size = 26.dp) }
+        Spacer(Modifier.size(10.dp))
+        BasicText(label, style = Type.small.copy(color = if (on) p.text else p.muted), modifier = Modifier.clearAndSetSemantics { })
     }
 }

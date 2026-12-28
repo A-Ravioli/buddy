@@ -2,8 +2,11 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.w3c.dom.Node
 import java.awt.Color as AwtColor
+import java.awt.Rectangle
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
+import java.awt.image.DataBufferByte
+import java.awt.image.IndexColorModel
 import java.io.ByteArrayInputStream
 import java.io.File
 import javax.imageio.IIOImage
@@ -45,13 +48,13 @@ fun BufferedImage.cropped(x: Int, y: Int, w: Int, h: Int): BufferedImage {
     return out
 }
 
-/** Screens side by side, each [panel] px wide, on the README's dark grey with a [gap] around every one. */
+/** Screens side by side, each [panel] px wide, on the a warm grey with a [gap] around every one. */
 fun panels(images: List<BufferedImage>, panel: Int, gap: Int = 24): BufferedImage {
     val scaled = images.map { it.scaledTo(panel) }
     val h = scaled.maxOf { it.height }
     val out = BufferedImage(gap + scaled.size * (panel + gap), h + 2 * gap, BufferedImage.TYPE_INT_RGB)
     val g = out.createGraphics()
-    g.color = AwtColor(0x16, 0x16, 0x16)
+    g.color = AwtColor(0xE4, 0xE0, 0xDA)
     g.fillRect(0, 0, out.width, out.height)
     scaled.forEachIndexed { i, img -> g.drawImage(img, gap + i * (panel + gap), gap, null) }
     g.dispose()
@@ -69,8 +72,9 @@ fun BufferedImage.writePng(file: File) {
  * hundredths, so each delay is rounded and the rounding carried into the next frame,
  * which keeps the total running time true.
  */
-fun writeGif(file: File, frames: List<BufferedImage>, delaysMs: List<Int>) {
-    require(frames.isNotEmpty())
+fun writeGif(file: File, images: List<BufferedImage>, delaysMs: List<Int>) {
+    require(images.isNotEmpty())
+    val frames = indexed(images)
     file.parentFile.mkdirs()
     val writer = ImageIO.getImageWritersByFormatName("gif").next()
     file.delete()
@@ -78,7 +82,10 @@ fun writeGif(file: File, frames: List<BufferedImage>, delaysMs: List<Int>) {
         writer.output = stream
         writer.prepareWriteSequence(null)
         var owed = 0f
-        frames.forEachIndexed { i, frame ->
+        frames.forEachIndexed { i, full ->
+            // Only what changed since the last frame: most of a screen is still.
+            val area = if (i == 0) Rectangle(0, 0, full.width, full.height) else changed(frames[i - 1], full)
+            val frame = if (i == 0) full else full.getSubimage(area.x, area.y, area.width, area.height)
             val wantCs = delaysMs[minOf(i, delaysMs.lastIndex)] / 10f + owed
             val cs = wantCs.roundToInt().coerceAtLeast(2)
             owed = wantCs - cs
@@ -92,6 +99,12 @@ fun writeGif(file: File, frames: List<BufferedImage>, delaysMs: List<Int>) {
                 setAttribute("transparentColorFlag", "FALSE")
                 setAttribute("delayTime", cs.toString())
                 setAttribute("transparentColorIndex", "0")
+            }
+            // Without one of its own here, the writer takes the colour table from the image.
+            root.drop("LocalColorTable")
+            root.child("ImageDescriptor").apply {
+                setAttribute("imageLeftPosition", area.x.toString())
+                setAttribute("imageTopPosition", area.y.toString())
             }
             if (i == 0) {
                 val apps = root.child("ApplicationExtensions")
@@ -108,6 +121,53 @@ fun writeGif(file: File, frames: List<BufferedImage>, delaysMs: List<Int>) {
     }
     writer.dispose()
     println("wrote ${file.name} (${frames.size} frames, ${file.length() / 1024} KB)")
+}
+
+/**
+ * Every frame on one palette of the commonest colours, so a patch drawn over the last frame
+ * matches what is around it exactly.
+ */
+private fun indexed(images: List<BufferedImage>): List<BufferedImage> {
+    val pixels = images.map { it.getRGB(0, 0, it.width, it.height, null, 0, it.width) }
+    val counts = HashMap<Int, Int>()
+    for (px in pixels) for (c in px) counts.merge(c and 0xFFFFFF, 1, Int::plus)
+    // One colour from each small cube of the colour space, so near-duplicates don't crowd out the rest.
+    val palette = counts.entries.sortedByDescending { it.value }
+        .distinctBy { (c, _) -> (c shr 19 shl 10) or ((c shr 11 and 31) shl 5) or (c shr 3 and 31) }
+        .take(256).map { it.key }
+    val nearest = HashMap<Int, Byte>()
+    fun index(c: Int): Byte = nearest.getOrPut(c and 0xFFFFFF) {
+        palette.indices.minBy { i ->
+            val p = palette[i]
+            val r = (p shr 16) - (c shr 16 and 255)
+            val g = (p shr 8 and 255) - (c shr 8 and 255)
+            val b = (p and 255) - (c and 255)
+            r * r + g * g + b * b
+        }.toByte()
+    }
+    fun channel(shift: Int) = ByteArray(palette.size) { (palette[it] shr shift).toByte() }
+    val model = IndexColorModel(8, palette.size, channel(16), channel(8), channel(0))
+    return images.mapIndexed { k, image ->
+        BufferedImage(image.width, image.height, BufferedImage.TYPE_BYTE_INDEXED, model).also { out ->
+            val data = (out.raster.dataBuffer as DataBufferByte).data
+            for (i in data.indices) data[i] = index(pixels[k][i])
+        }
+    }
+}
+
+/** The smallest rectangle holding every pixel that differs; one pixel when none does. */
+private fun changed(a: BufferedImage, b: BufferedImage): Rectangle {
+    val w = b.width
+    val pa = a.getRGB(0, 0, w, b.height, null, 0, w)
+    val pb = b.getRGB(0, 0, w, b.height, null, 0, w)
+    val out = Rectangle(-1, -1)
+    for (i in pb.indices) if (pa[i] != pb[i]) out.add(Rectangle(i % w, i / w, 1, 1))
+    return if (out.isEmpty) Rectangle(0, 0, 1, 1) else out
+}
+
+private fun IIOMetadataNode.drop(name: String) {
+    val nodes = (0 until childNodes.length).map { childNodes.item(it) }
+    nodes.filter { it.nodeName == name }.forEach { removeChild(it) }
 }
 
 private fun IIOMetadataNode.child(name: String): IIOMetadataNode {

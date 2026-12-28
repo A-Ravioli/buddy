@@ -2,20 +2,21 @@ package buddy.boot
 
 import buddy.android.surface.creature.rig.Boot
 import buddy.android.surface.creature.rig.InPlace
+import buddy.android.surface.creature.rig.Dither
 import buddy.android.surface.creature.rig.Ink
 import buddy.android.surface.creature.rig.RigCanvas
 import buddy.android.surface.creature.rig.RigDraw
 import buddy.android.surface.creature.rig.RigLayout
+import buddy.android.surface.creature.rig.Skin
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Graphics2D
 import java.awt.RenderingHints
-import java.awt.Shape
+import java.awt.TexturePaint
 import java.awt.geom.AffineTransform
 import java.awt.geom.Ellipse2D
 import java.awt.geom.Path2D
 import java.awt.geom.Rectangle2D
-import java.awt.geom.RoundRectangle2D
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -32,8 +33,8 @@ import javax.imageio.ImageIO
  *
  * Two parts, the format surfaceflinger reads:
  *
- * - **part0** plays once: the shut strokes fade up on black, the body grows out behind
- *   them, and the eyes open into the resting face the lock screen shows.
+ * - **part0** plays once: a rounded square grows out of the black, melts into the scalloped
+ *   sun he is, and his eyes open into the resting face the lock screen shows.
  * - **part1** loops while the rest of the system starts: one breath, with one blink.
  *
  * It ends where the lock screen begins, so a cold boot is one continuous movement rather
@@ -42,7 +43,7 @@ import javax.imageio.ImageIO
 private const val WIDTH = 720
 private const val HEIGHT = 1600
 private const val FPS = 24
-private const val WAKE_FRAMES = 28
+private const val WAKE_FRAMES = 40
 /** One breath, the same breath the lock screen takes. */
 private val LOOP_FRAMES = (InPlace.BREATH_MS * FPS / 1000).toInt()
 
@@ -51,7 +52,7 @@ private val PLACE = InPlace.place(WIDTH.toFloat(), HEIGHT.toFloat())
 private val FACE = PLACE.right - PLACE.left
 
 private val BLACK = Color(0, 0, 0)
-private val WHITE = Color(0xF2, 0xEF, 0xE9)
+private val WHITE = Color.WHITE
 
 fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "bootanimation.zip")
@@ -76,44 +77,30 @@ fun main(args: Array<String>) {
     println("wrote ${out.absolutePath} (${out.length() / 1024} KiB, ${wake.size + loop.size} frames)")
 }
 
-/**
- * The wake: the shut strokes fade up on black, then the body grows out from behind them,
- * and the eyes open as it arrives. All of it is [Boot.wake]; this only paints it.
- */
+/** The wake: a rounded square, then him, then his eyes. All of it is [Boot.wake]; this only paints it. */
 private fun wakeFrame(it: Float): BufferedImage = frame { g ->
     val f = Boot.wake(it)
     val layout = RigLayout.of(f.pose)
     val face = Java2DRig(g)
-
-    // Before the body: the strokes alone, in the body's colour, fading up.
-    face.paint(feature = WHITE, body = WHITE, alpha = f.featureAlpha) { RigDraw.draw(face, layout, body = false) }
-
-    // The body, grown about its own centre.
-    val b = layout.body
-    val body = face.toPixels(
-        Ellipse2D.Float(b.cx - b.rx * f.bodyGrow, b.cy - b.ry * f.bodyGrow, 2 * b.rx * f.bodyGrow, 2 * b.ry * f.bodyGrow),
-        b.rotation, b.cx, b.cy,
-    )
-    g.color = WHITE
-    g.fill(body)
-
-    // Inside the body the strokes are the eye colour; outside they are still the body's,
-    // so the growing body reads as arriving behind them rather than covering them.
-    g.clip = body
-    face.paint(feature = BLACK, body = WHITE, alpha = f.featureAlpha) { RigDraw.draw(face, layout, body = false) }
-    g.clip = null
+    if (f.bodyGrow > 0f) {
+        face.paint {
+            face.scale(f.bodyGrow, f.bodyGrow, layout.body.cx, layout.body.cy)
+            RigDraw.body(face, layout.body)
+        }
+    }
+    face.paint(f.featureAlpha) { RigDraw.draw(face, layout, body = false) }
 }
 
 /** Breathing, with one blink, seamless end to start: [Boot.loop]. */
 private fun loopFrame(frame: Int): BufferedImage = frame { g ->
     val face = Java2DRig(g)
-    face.paint(feature = BLACK, body = WHITE) { RigDraw.draw(face, Boot.loop(frame, LOOP_FRAMES)) }
+    face.paint { RigDraw.draw(face, Boot.loop(frame, LOOP_FRAMES)) }
 }
 
 /**
  * [RigCanvas] on Java2D: the rig's 40 x 40 face units mapped onto [PLACE], the square the
  * lock screen draws the face in too. The same calls the phone's painters answer,
- * so this is the same face, not a drawing of it. No grain (spec: off on boot).
+ * in the same [Skin], so this is the same creature, not a drawing of him.
  */
 private class Java2DRig(private val g: Graphics2D) : RigCanvas {
     private val base: AffineTransform = AffineTransform().apply {
@@ -122,14 +109,12 @@ private class Java2DRig(private val g: Graphics2D) : RigCanvas {
     }
     private val stack = ArrayDeque<AffineTransform>()
     private var path = Path2D.Float()
-    private var feature = BLACK
-    private var body = WHITE
     private var alpha = 1f
 
-    /** Runs [draw] with face units mapped to pixels and the two inks set. */
-    fun paint(feature: Color, body: Color, alpha: Float = 1f, draw: () -> Unit) {
-        this.feature = feature
-        this.body = body
+    override val cells = Dither.cells(FACE)
+
+    /** Runs [draw] with face units mapped to pixels, everything inked at [alpha]. */
+    fun paint(alpha: Float = 1f, draw: () -> Unit) {
         this.alpha = alpha.coerceIn(0f, 1f)
         val old = g.transform
         g.transform(base)
@@ -137,15 +122,8 @@ private class Java2DRig(private val g: Graphics2D) : RigCanvas {
         g.transform = old
     }
 
-    /** [shape] in face units, turned [degrees] about ([px], [py]), as a pixel shape. */
-    fun toPixels(shape: Shape, degrees: Float, px: Float, py: Float): Shape {
-        val t = AffineTransform(base)
-        t.rotate(Math.toRadians(degrees.toDouble()), px.toDouble(), py.toDouble())
-        return t.createTransformedShape(shape)
-    }
-
     private fun ink(ink: Ink, a: Float) {
-        val c = if (ink == Ink.BODY) body else feature
+        val c = if (ink == Ink.MARK) WHITE else BLACK
         g.color = Color(c.red, c.green, c.blue, (255 * a * alpha).toInt().coerceIn(0, 255))
     }
 
@@ -163,17 +141,6 @@ private class Java2DRig(private val g: Graphics2D) : RigCanvas {
     override fun fillEllipse(cx: Float, cy: Float, rx: Float, ry: Float, ink: Ink, alpha: Float) {
         ink(ink, alpha)
         g.fill(Ellipse2D.Float(cx - rx, cy - ry, rx * 2, ry * 2))
-    }
-
-    override fun strokeEllipse(cx: Float, cy: Float, rx: Float, ry: Float, width: Float, ink: Ink, alpha: Float) {
-        ink(ink, alpha)
-        g.stroke = BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-        g.draw(Ellipse2D.Float(cx - rx, cy - ry, rx * 2, ry * 2))
-    }
-
-    override fun fillRoundRect(left: Float, top: Float, right: Float, bottom: Float, radius: Float, ink: Ink, alpha: Float) {
-        ink(ink, alpha)
-        g.fill(RoundRectangle2D.Float(left, top, right - left, bottom - top, radius * 2, radius * 2))
     }
 
     override fun moveTo(x: Float, y: Float) = path.moveTo(x, y)
@@ -195,12 +162,22 @@ private class Java2DRig(private val g: Graphics2D) : RigCanvas {
         g.draw(path)
         path = Path2D.Float()
     }
+
+    /** Clipped to the body, the skin's image drawn a cell a pixel: the canvas is in cells here. */
+    override fun fillBody(step: Int) {
+        val image = BufferedImage(cells, cells, BufferedImage.TYPE_INT_ARGB)
+        image.setRGB(0, 0, cells, cells, Dither.pixels(Skin.WHITE, cells, step), 0, cells)
+        g.paint = TexturePaint(image, Rectangle2D.Float(0f, 0f, cells.toFloat(), cells.toFloat()))
+        g.fill(path)
+        path = Path2D.Float()
+    }
 }
 
 private fun frame(draw: (Graphics2D) -> Unit): BufferedImage {
     val image = BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB)
     val g = image.createGraphics()
     g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR)
     g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
     g.color = BLACK
     g.fill(Rectangle2D.Float(0f, 0f, WIDTH.toFloat(), HEIGHT.toFloat()))

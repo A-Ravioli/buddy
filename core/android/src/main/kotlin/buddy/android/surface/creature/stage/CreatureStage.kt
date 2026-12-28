@@ -1,6 +1,8 @@
 package buddy.android.surface.creature.stage
 
 import android.provider.Settings
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -15,7 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,9 +49,11 @@ import buddy.android.surface.creature.brain.CreatureFrame
 import buddy.android.surface.creature.brain.Touch
 import buddy.android.surface.creature.brain.World
 import buddy.android.surface.creature.drawPose
+import buddy.android.surface.creature.drawRipple
 import buddy.android.surface.creature.rig.Expression
 import buddy.android.surface.creature.rig.PoseAnimator
 import buddy.android.surface.creature.rig.RigLayout
+import buddy.android.surface.creature.rig.Spinner
 import buddy.android.surface.creature.rig.isReaction
 import buddy.android.surface.creature.rig.pose
 import buddy.android.surface.theme.LocalPalette
@@ -76,8 +80,10 @@ val LocalCreatureRegistry = staticCompositionLocalOf<CreatureRegistry?> { null }
  * One creature, free on top of [content]: it wanders, perches on the card that needs you,
  * goes to the composer to listen, and can be tapped, picked up, thrown and held to talk.
  *
- * The content tells it about itself with [creatureAvoid], [creatureAnchor] and
- * [creatureComposer]. Only the creature's own box takes touches; everything else reaches
+ * On a screen with a [creatureHome] it stays there instead, front and centre.
+ *
+ * The content tells it about itself with [creatureAvoid], [creatureAnchor],
+ * [creatureComposer], [creatureHome] and [creatureAttention]. Only the creature's own box takes touches; everything else reaches
  * the content as before.
  *
  * @param active run the frame loop (the activity is resumed). Paused, nothing ticks.
@@ -96,7 +102,6 @@ fun CreatureStage(
     onHoldEnd: () -> Unit = {},
     showCreature: Boolean = true,
     size: Dp = CREATURE_SIZE,
-    grain: Boolean = false,
     script: StageScript? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -122,7 +127,7 @@ fun CreatureStage(
 
         val b = bounds
         if (showCreature && b != null && b.width > 0f && b.height > 0f) {
-            StageCreature(registry, b, mood, active, focusAnchorId, onHoldStart, onHoldEnd, size, grain, script)
+            StageCreature(registry, b, mood, active, focusAnchorId, onHoldStart, onHoldEnd, size, script)
         }
     }
 }
@@ -136,14 +141,15 @@ private fun StageCreature(
     focusAnchorId: String?,
     onHoldStart: () -> Unit,
     onHoldEnd: () -> Unit,
-    size: Dp,
-    grain: Boolean,
+    targetSize: Dp,
     script: StageScript?,
 ) {
     val context = LocalContext.current
+    // Big at home, small when there is something else on the screen; the brain is told as it changes.
+    val size by animateDpAsState(targetSize, spring(dampingRatio = 0.72f, stiffness = 130f), label = "size")
     val sizePx = with(LocalDensity.current) { size.toPx() }
     val half = sizePx / 2f
-    val radius = sizePx * RigLayout.BODY_RADIUS / RigLayout.UNITS
+    val radius by rememberUpdatedState(sizePx * RigLayout.BODY_RADIUS / RigLayout.UNITS)
     val p = LocalPalette.current
 
     // Animator duration scale 0 is the system's "remove animations": park and hold still.
@@ -166,22 +172,32 @@ private fun StageCreature(
         focusAnchorId = currentFocus,
         composerAnchor = registry.composer,
         reducedMotion = currentReduced,
+        home = registry.home,
+        attention = registry.attention,
     )
 
-    val brain = remember { CreatureBrain(world(), seed = script?.seed ?: System.nanoTime()) }
+    val brain = remember {
+        val w = world()
+        CreatureBrain(
+            w,
+            seed = script?.seed ?: System.nanoTime(),
+            startX = w.home?.centerX ?: w.bounds.centerX,
+            startY = w.home?.centerY ?: (w.bounds.bottom - w.radius),
+        )
+    }
     val startExpression = remember { brain.tick(0f).expression }
     val animator = remember { PoseAnimator(startExpression.pose) }
+    val spinner = remember { Spinner() }
     val blinker = remember { Blinker(script?.seed ?: System.nanoTime()) }
     var frame by remember { mutableStateOf(brain.tick(0f)) }
     var pose by remember { mutableStateOf(startExpression.pose) }
     var boxOrigin by remember { mutableStateOf(Offset.Zero) }
-    var ring by remember { mutableFloatStateOf(0f) }
+    var clock by remember { mutableLongStateOf(0L) }
     val touching = remember { BooleanArray(1) }
 
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
         var last = -1L
-        var clock = 0L
         var shown: Expression = frame.expression
         while (true) {
             val busy = withFrameMillis { now ->
@@ -203,9 +219,14 @@ private fun StageCreature(
                 }
                 val animated = animator.step(dt.toFloat())
                 frame = f
-                ring = if (shown == Expression.LISTENING) (clock % RING_MS) / RING_MS.toFloat() else 0f
-                pose = if (currentReduced) stagePose(animated, f, 0L, 0f) else stagePose(animated, f, clock, blinker.lid(clock))
-                f.isMoving || !animator.settled || touching[0] || blinker.blinking(clock) || shown == Expression.LISTENING
+                if (currentReduced) {
+                    spinner.stop()
+                    pose = stagePose(animated, f, 0L, 0f)
+                } else {
+                    val spin = spinner.step(dt.toFloat(), on = shown == Expression.WORKING)
+                    pose = stagePose(animated, f, clock, blinker.lid(clock), spin)
+                }
+                f.isMoving || !animator.settled || spinner.turning || shown == Expression.WORKING || touching[0] || blinker.blinking(clock) || shown == Expression.LISTENING
             }
             // Nothing visible changing: breathe at ~10 fps, but wake in time for the next blink.
             if (!busy && script == null) delay(minOf(IDLE_FRAME_MS, blinker.untilNext(clock).coerceAtLeast(1L)))
@@ -234,10 +255,8 @@ private fun StageCreature(
             },
     ) {
         Canvas(Modifier.size(size)) {
-            if (listening) {
-                drawCircle(p.bot.copy(alpha = 0.5f * (1f - ring)), radius = radius * (1f + 0.4f * ring))
-            }
-            drawPose(pose, p.bot, p.eye, grain = grain)
+            if (listening && !reducedMotion) drawRipple(pose, p.ripple, clock)
+            drawPose(pose, p.skin, p.eye, p.text)
         }
     }
 }
@@ -349,6 +368,22 @@ fun Modifier.creatureComposer(): Modifier = composed {
     Modifier.onGloballyPositioned { registry.setComposer(key, it.boundsInRoot().toBrain()) }
 }
 
+/** Marks this empty space as the creature's own: it sits here, not wherever it likes. */
+fun Modifier.creatureHome(): Modifier = composed {
+    val registry = LocalCreatureRegistry.current ?: return@composed Modifier
+    val key = remember { Any() }
+    DisposableEffect(registry, key) { onDispose { registry.remove(key) } }
+    Modifier.onGloballyPositioned { registry.setHome(key, it.boundsInRoot().toBrain()) }
+}
+
+/** While [on], this element is what the creature watches (the end of the text being typed). */
+fun Modifier.creatureAttention(on: Boolean): Modifier = composed {
+    val registry = LocalCreatureRegistry.current ?: return@composed Modifier
+    val key = remember { Any() }
+    DisposableEffect(registry, key, on) { onDispose { registry.remove(key) } }
+    if (on) Modifier.onGloballyPositioned { registry.setAttention(key, it.boundsInRoot().toBrain()) } else Modifier
+}
+
 private fun UiRect.toBrain() = BrainRect(left, top, right, bottom)
 
 private fun reducedMotion(context: android.content.Context): Boolean = try {
@@ -373,8 +408,8 @@ private val Mood.label: String
 /** Behaviours where the creature is travelling, so it drops out of accessibility focus. */
 private val MOVING = setOf(Behaviour.WANDER, Behaviour.GO_TO, Behaviour.HELD, Behaviour.TOSSED, Behaviour.FOLLOW_FINGER, Behaviour.COME_TO_COMPOSER)
 
-/** The stage creature's size, from the ticket. */
-val CREATURE_SIZE = 72.dp
+/** His size out on a screen with things on it, and at home in the middle of an empty one. */
+val CREATURE_SIZE = 76.dp
+val CREATURE_HOME_SIZE = 208.dp
 private const val IDLE_FRAME_MS = 100L
-private const val RING_MS = 1600L
 

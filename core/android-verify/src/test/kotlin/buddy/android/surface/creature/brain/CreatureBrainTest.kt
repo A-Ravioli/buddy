@@ -304,4 +304,75 @@ class CreatureBrainTest {
             assertFalse(l.startsWith("import android") || l.startsWith("import androidx"), "${f.name}: $l")
         }
     }
+
+    // ---- a screen with a home spot
+
+    private val spot = Rect(380f, 700f, 700f, 1020f)
+    private val homeWorld = World(bounds, radius, home = spot, obstacles = listOf(Rect(200f, 1100f, 880f, 1300f)))
+
+    private fun CreatureFrame.isHome() = abs(x - spot.centerX) < 4f && abs(y - spot.centerY) < 4f
+
+    @Test
+    fun `it goes home and stays there, whatever the mood`() {
+        val b = brain(homeWorld, x = 100f, y = 2200f)
+        assertTrue(b.run(4_000f).isHome(), "never got home: ${b.x}, ${b.y}")
+        for (mood in listOf(Mood.RESTING, Mood.WORKING, Mood.LISTENING, Mood.DONE, Mood.ASLEEP)) {
+            b.update(homeWorld.copy(mood = mood, composerAnchor = Rect(0f, 2100f, 1080f, 2300f)))
+            b.run(5_000f) { assertTrue(it.isHome(), "$mood: left home for ${it.x}, ${it.y}") }
+        }
+        assertEquals(Behaviour.NAP, b.behaviour)
+        b.update(homeWorld)
+        b.touch(Touch.Tap(b.x, b.y))
+        b.run(1_000f)
+        assertEquals(Behaviour.HOME, b.behaviour, "awake again")
+    }
+
+    @Test
+    fun `thrown from home it bounces, is dizzy, and comes back`() {
+        val b = brain(homeWorld, x = spot.centerX, y = spot.centerY)
+        b.run(500f)
+        b.touch(Touch.Down(b.x, b.y))
+        b.touch(Touch.Move(b.x + 40f, b.y - 100f))
+        b.run(300f)
+        b.touch(Touch.Up(3000f, -2500f))
+        var dizzy = false
+        var away = false
+        val f = b.run(14_000f) { if (it.expression == Expression.DIZZY) dizzy = true; if (!it.isHome()) away = true }
+        assertTrue(away && dizzy, "away $away, dizzy $dizzy")
+        assertTrue(f.isHome(), "ended at ${f.x}, ${f.y}")
+    }
+
+    @Test
+    fun `two quiet minutes at home is a nap there`() {
+        val b = brain(homeWorld, x = spot.centerX, y = spot.centerY)
+        val f = b.run(CreatureBrain.NAP_AFTER_MS + 2_000f)
+        assertEquals(Behaviour.NAP, f.behaviour)
+        assertTrue(f.isHome())
+    }
+
+    @Test
+    fun `it leaves home when the screen no longer has one`() {
+        val b = brain(homeWorld, x = spot.centerX, y = spot.centerY)
+        b.run(1_000f)
+        b.update(World(bounds, radius))
+        assertNotEquals(Behaviour.HOME, b.run(100f).behaviour)
+    }
+
+    @Test
+    fun `it watches what is being typed`() {
+        val b = brain(homeWorld, x = spot.centerX, y = spot.centerY)
+        b.run(500f)
+        b.update(homeWorld.copy(attention = Rect(900f, 2200f, 902f, 2240f)))
+        b.run(400f)
+        b.run(4_000f) { assertTrue(it.gazeY > 0.7f && it.gazeX > 0.1f, "looked away: ${it.gazeX}, ${it.gazeY}") }
+    }
+
+    @Test
+    fun `with no room anywhere it sits on top of the composer, not on the words in it`() {
+        val composer = Rect(40f, 2100f, 1040f, 2280f)
+        val list = Rect(0f, 0f, 1080f, 2060f)
+        val b = brain(World(bounds, radius, obstacles = listOf(list, composer), composerAnchor = composer))
+        b.run(3_000f) { assertFalse(composer.overlapsCircle(it.x, it.y, radius), "on the composer at ${it.x}, ${it.y}") }
+        assertTrue(b.x > composer.centerX)
+    }
 }

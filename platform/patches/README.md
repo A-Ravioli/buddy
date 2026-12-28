@@ -224,8 +224,8 @@ if it has drifted. The originals are compiled and unit-tested in this repo
 (`core/android-verify`), which is why the copy is safe: the rig is the single definition
 of the face (the app, the lock screen and the boot animation all draw it), and `RigTest`,
 `RigDrawTest` and `LockFaceTest` pin the rules the two sides share. The lock screen's
-faces are `InPlace.pose(mood)`: resting breathes and blinks, needs-you lifts the eyes and
-brows and warms the glow, quiet hours shut the eyes under a faint zzz.
+faces are `InPlace.pose(mood)`: resting breathes and blinks, needs-you widens and
+lifts the eyes and puts an exclamation mark beside him, quiet hours shut the eyes under a faint zzz.
 
 **The mood.** SystemUI cannot reach into buddy's process, so the face reads what he
 publishes: two `Settings.Global` keys, `buddy_lock_face` ("waiting" or "rest") and
@@ -239,7 +239,7 @@ Quiet hours are evaluated in the view against the published window rather than p
 as a state, so a phone nobody has touched since yesterday still falls asleep at the right
 hour; the view wakes once an hour to check and otherwise draws nothing. Quiet hours beat
 a waiting item: the point of the window is that the phone does not summon anyone, and a
-glow across a dark room is a summons.
+wide-eyed face across a dark room is a summons.
 
 Nothing about the user's content crosses this channel. Whether something is waiting and
 when the night is — that is the whole protocol. No count, no preview, no sender. The eyes
