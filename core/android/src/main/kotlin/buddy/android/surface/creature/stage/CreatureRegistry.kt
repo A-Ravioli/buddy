@@ -30,6 +30,10 @@ class CreatureRegistry {
     /** Where a finger is on the screen, in root coordinates, or null. He follows it with his eyes. */
     var finger: Rect? = null
 
+    /** How far the screen has scrolled under him since the last frame, in pixels, and whether it ran out. */
+    var scrolled = 0f
+    var ranOut = false
+
     val fingerHere: Rect? get() = finger?.let(::local)
 
     /** Bumped on every change, so a reader can skip rebuilding when nothing moved. */

@@ -36,8 +36,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import buddy.android.surface.creature.Companion
-import buddy.android.surface.creature.rig.BodyShape
 import buddy.android.surface.kit.Icon
 import buddy.android.surface.kit.IconMark
 import buddy.android.surface.kit.ScreenHeader
@@ -56,19 +54,16 @@ enum class Essential(val label: String, val icon: Icon) {
 
 /**
  * The phone underneath. It is all still there: every app, and calls, texts, the camera and
- * settings by hand. He stands in front of it by default, and steps aside when you ask.
+ * settings by hand. He stands in front of it by default; ask, and he hops up into the corner
+ * and lets you at it.
  */
 @Composable
-fun PhoneScreen(apps: List<AppTile>, onBack: () -> Unit, onEssential: (Essential) -> Unit, onBuddy: () -> Unit, onOpen: (String) -> Unit) {
+fun PhoneScreen(apps: List<AppTile>, onBack: () -> Unit, onEssential: (Essential) -> Unit, onOpen: (String) -> Unit) {
     val p = LocalPalette.current
     var query by remember { mutableStateOf("") }
     val shown = remember(apps, query) { apps.filter { it.label.contains(query.trim(), ignoreCase = true) } }
     Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        ScreenHeader("Your phone", onBack) {
-            Box(Modifier.pressable(label = "About buddy", onClick = onBuddy).size(44.dp), contentAlignment = Alignment.Center) {
-                Companion(BodyShape.SUN, p.skin, size = 38.dp)
-            }
-        }
+        ScreenHeader("Your phone", onBack)
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Essential.entries.forEach { e -> EssentialTile(e) { onEssential(e) } }
         }

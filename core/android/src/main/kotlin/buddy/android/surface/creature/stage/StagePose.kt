@@ -7,6 +7,7 @@ import buddy.android.surface.creature.rig.Pose
 import buddy.android.surface.creature.rig.blinked
 import buddy.android.surface.creature.rig.breathing
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.random.Random
 
 /**
@@ -32,7 +33,7 @@ fun stagePose(
         gazeX = (animated.gazeX + frame.gazeX).coerceIn(-1f, 1f),
         gazeY = (animated.gazeY + frame.gazeY).coerceIn(-1f, 1f),
     )
-        .alive(frame.expression, clockMs, lid, spin)
+        .alive(frame.expression, clockMs, max(lid, frame.lid), spin)
 
 /**
  * What never stops, on top of any pose: breath, blinks, the turning body and, at work, eyes

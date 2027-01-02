@@ -34,6 +34,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import buddy.android.automation.Using
+import buddy.android.surface.creature.brain.Cue
+import buddy.android.surface.creature.stage.LocalCreatureLife
 import buddy.android.surface.creature.stage.creatureHome
 import buddy.android.surface.kit.Icon
 import buddy.android.surface.kit.IconButton
@@ -43,6 +45,7 @@ import buddy.android.surface.kit.pressable
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Type
 import buddy.automation.PilotStatus
+import kotlinx.coroutines.delay
 
 /** How wide the background screen is for its height, before there is a frame to say. */
 private const val ASPECT = 720f / 1560f
@@ -121,13 +124,26 @@ fun WatchScreen(using: Using, frame: ImageBitmap?, actions: HomeActions, modifie
     }
 }
 
+/** He is on it well before this; if something holds him up, the ripple goes without him. */
+private const val LANDS_WITHIN_MS = 900
+
 /** The app itself, with a ripple where he taps and a place for him to stand. */
 @Composable
 private fun Window(frame: ImageBitmap?, x: Float?, y: Float?, taps: Int, modifier: Modifier) {
     val p = LocalPalette.current
     val ripple = remember { Animatable(1f) }
+    val life = LocalCreatureLife.current
     LaunchedEffect(taps) {
         if (taps > 0) {
+            // He is what presses it, so it gives when he lands on it.
+            if (life != null && !life.still) {
+                val before = life.landings
+                life.cue(Cue.STOMP)
+                for (wait in 0 until LANDS_WITHIN_MS step 16) {
+                    if (life.landings != before) break
+                    delay(16L)
+                }
+            }
             ripple.snapTo(0f)
             ripple.animateTo(1f, tween(650, easing = LinearOutSlowInEasing))
         }

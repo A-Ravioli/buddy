@@ -13,22 +13,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import buddy.android.surface.creature.Creature
 import buddy.android.surface.creature.rig.Expression
+import buddy.android.surface.creature.stage.CREATURE_POSING_SIZE
+import buddy.android.surface.creature.stage.creatureHome
 import buddy.android.surface.kit.DomainMark
 import buddy.android.surface.kit.PillButton
 import buddy.android.surface.kit.ScreenHeader
@@ -55,32 +53,32 @@ private val kinName = mapOf(
 )
 
 /**
- * Meet him: tap to walk through all sixteen expressions (held here, not decayed), see the
- * companions, and pick light or dark. The stage hides its own buddy here.
+ * Meet him: he comes and poses in the middle. Tap him to walk through all sixteen expressions
+ * (held here, not decayed), see the companions, and pick light or dark. He is the same one as
+ * everywhere, so the screen says which [face] and the stage puts it on him.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PlaygroundScreen(look: Look, onLook: (Look) -> Unit, onBack: () -> Unit, onRawTimeline: () -> Unit) {
+fun PlaygroundScreen(face: Expression, onFace: (Expression) -> Unit, look: Look, onLook: (Look) -> Unit, onBack: () -> Unit, onRawTimeline: () -> Unit) {
     val p = LocalPalette.current
-    var i by remember { mutableIntStateOf(0) }
-    val expressions = Expression.entries
-    val expression = expressions[i]
     Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding()) {
-        ScreenHeader("Buddy", onBack)
+        ScreenHeader("Buddy", onBack, seat = false)
+        // Above the scrolling, so nothing slides about underneath him.
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(CREATURE_POSING_SIZE).creatureHome())
+            Spacer(Modifier.height(18.dp))
+            BasicText(expressionName.getValue(face), style = Type.voice.copy(color = p.text))
+        }
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(20.dp))
-            Creature(expression = expression, size = 190.dp, onTap = { i = (i + 1) % expressions.size })
-            Spacer(Modifier.height(18.dp))
-            BasicText(expressionName.getValue(expression), style = Type.voice.copy(color = p.text))
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(8.dp))
             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                expressions.forEachIndexed { k, e -> Chip(expressionName.getValue(e), selected = k == i) { i = k } }
+                Expression.entries.forEach { e -> Chip(expressionName.getValue(e), selected = e == face) { onFace(e) } }
             }
             Section("Companions")
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {

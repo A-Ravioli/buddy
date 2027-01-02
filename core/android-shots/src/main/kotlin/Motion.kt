@@ -35,6 +35,7 @@ import buddy.android.surface.creature.rig.Spinner
 import buddy.android.surface.creature.rig.isReaction
 import buddy.android.surface.creature.rig.pose
 import buddy.android.surface.creature.stage.CREATURE_SIZE
+import buddy.android.surface.creature.stage.CreatureLife
 import buddy.android.surface.creature.stage.CreatureStage
 import buddy.android.surface.creature.stage.StageScript
 import buddy.android.surface.creature.stage.alive
@@ -191,6 +192,10 @@ class Staged(
     val mood: MutableState<Mood>,
     focusAnchorId: String? = null,
     size: MutableState<Dp> = mutableStateOf(CREATURE_SIZE),
+    life: CreatureLife = CreatureLife(),
+    face: Expression? = null,
+    onTap: () -> Unit = {},
+    over: @Composable () -> Unit = {},
     screen: @Composable () -> Unit,
 ) : AutoCloseable {
     var frame: CreatureFrame? = null
@@ -211,7 +216,8 @@ class Staged(
     }
 
     val clocked = Clocked(ctx, palette, width, height, density) {
-        CreatureStage(mood = mood.value, active = true, focusAnchorId = focusAnchorId, size = size.value, script = script) { screen() }
+        CreatureStage(mood = mood.value, active = true, focusAnchorId = focusAnchorId, size = size.value, script = script, life = life, face = face, onTap = onTap) { screen() }
+        over()
     }
 
     /** Steps on until [until] holds or [maxMs] passes; returns whether it held. */

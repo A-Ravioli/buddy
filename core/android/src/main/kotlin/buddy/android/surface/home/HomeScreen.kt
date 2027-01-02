@@ -1,6 +1,7 @@
 package buddy.android.surface.home
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -30,13 +31,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import buddy.android.automation.Using
 import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.brain.Cue
 import buddy.android.surface.creature.stage.CREATURE_ASKING_SIZE
 import buddy.android.surface.creature.stage.CREATURE_HOME_SIZE
+import buddy.android.surface.creature.stage.LocalCreatureLife
 import buddy.android.surface.creature.stage.creatureAnchor
 import buddy.android.surface.creature.stage.creatureAvoid
 import buddy.android.surface.creature.stage.creatureHome
@@ -45,6 +51,7 @@ import buddy.android.surface.kit.WorkingDots
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Type
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /** What the home can be asked to do. */
 data class HomeActions(
@@ -84,6 +91,7 @@ fun HomeScreen(
     actions: HomeActions = HomeActions(),
 ) {
     val p = LocalPalette.current
+    val life = LocalCreatureLife.current
     var typing by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
         val asking = state.asking
@@ -98,7 +106,10 @@ fun HomeScreen(
             prefill = prefill,
             onTyping = { typing = it },
             onPrefillConsumed = actions.onPrefillConsumed,
-            onSend = actions.onSend,
+            onSend = {
+                life?.cue(Cue.GULP)
+                actions.onSend(it)
+            },
             onHoldStart = actions.onHoldStart,
             onHoldEnd = actions.onHoldEnd,
             onPhone = actions.onPhone,
@@ -167,23 +178,50 @@ private fun Line(text: String, dots: Boolean = false) {
     }
 }
 
-/** He brings one thing, and sits on it until it is settled. */
+/**
+ * He brings one thing, and sits on it until it is settled. Its edge shows at the foot of the
+ * screen; he jumps down onto it, and it comes up with him on top.
+ */
 @Composable
 private fun Asking(state: SurfaceState, item: ChatItem, actions: HomeActions, modifier: Modifier) {
     val p = LocalPalette.current
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    val life = LocalCreatureLife.current
+    val up = remember(item.id) { Animatable(if (life == null || life.still) 1f else 0f) }
+    // Enough to see, and for him to aim at, from the first frame; then a little more.
+    val peek = remember(item.id) { Animatable(6f) }
+    LaunchedEffect(item.id) { peek.animateTo(PEEK, spring(dampingRatio = 0.6f, stiffness = 380f)) }
+    LaunchedEffect(item.id) {
+        // If something holds him up it comes without him: it is there to be answered.
+        var waited = 0L
+        while (up.value < 1f && life != null && life.perched != item.id && waited < FETCH_MS) {
+            delay(16L)
+            waited += 16L
+        }
+        up.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 210f))
+    }
+    Column(modifier.fillMaxWidth().clipToBounds().padding(horizontal = 16.dp)) {
         Spacer(Modifier.weight(1f))
         val words = state.exchange?.reply ?: state.brief
         if (words.isNotBlank()) {
-            BasicText(words, style = Type.voice.copy(color = p.text), modifier = Modifier.padding(horizontal = 12.dp).creatureAvoid(), maxLines = 6)
+            BasicText(words, style = Type.voice.copy(color = p.text), modifier = Modifier.padding(horizontal = 12.dp).graphicsLayer { alpha = up.value.coerceIn(0f, 1f) }.creatureAvoid(), maxLines = 6)
         }
         // Room for him to sit on the card without sitting on the words.
         Spacer(Modifier.height(CREATURE_ASKING_SIZE + 14.dp))
-        Box(Modifier.creatureAnchor(item.id)) { AskingCard(item) { actions.onResolve(item.id, it) } }
-        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier.layout { measurable, constraints ->
+                val card = measurable.measure(constraints)
+                val down = card.height + FOOT.roundToPx() - peek.value.dp.roundToPx()
+                layout(card.width, card.height) { card.place(0, (down * (1f - up.value)).roundToInt()) }
+            }.creatureAnchor(item.id),
+        ) { AskingCard(item) { actions.onResolve(item.id, it) } }
         val more = state.items.size - 1
-        Row(Modifier.fillMaxWidth().heightIn(min = 20.dp), horizontalArrangement = Arrangement.Center) {
+        Row(Modifier.fillMaxWidth().height(FOOT).padding(top = 14.dp).graphicsLayer { alpha = (up.value * 6f - 5f).coerceIn(0f, 1f) }, horizontalArrangement = Arrangement.Center) {
             if (more > 0) BasicText(if (more == 1) "Then one more thing" else "Then $more more", style = Type.small.copy(color = p.muted), modifier = Modifier.creatureAvoid())
         }
     }
 }
+
+/** The strip under the card, and how much of the card shows before he has fetched it, in dp. */
+private val FOOT = 42.dp
+private const val PEEK = 30f
+private const val FETCH_MS = 1_200L

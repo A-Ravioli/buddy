@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.os.PowerManager
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -28,16 +30,20 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import buddy.android.BuddyApp
 import buddy.android.automation.PhoneUse
+import buddy.android.cognition.Brain
 import buddy.android.device.Apps
 import buddy.android.device.CorePhone
 import buddy.android.device.PastCall
 import buddy.android.device.TextLine
 import buddy.android.device.TextThread
 import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.brain.Cue
+import buddy.android.surface.creature.rig.Expression
 import buddy.android.surface.creature.stage.CREATURE_ASKING_SIZE
 import buddy.android.surface.creature.stage.CREATURE_CURSOR_SIZE
 import buddy.android.surface.creature.stage.CREATURE_HOME_SIZE
-import buddy.android.surface.creature.stage.CREATURE_SIZE
+import buddy.android.surface.creature.stage.CREATURE_POSING_SIZE
+import buddy.android.surface.creature.stage.CREATURE_SEAT_SIZE
 import buddy.android.surface.creature.stage.CreatureStage
 import buddy.android.surface.creature.stage.Senses
 import buddy.android.surface.home.AppTile
@@ -60,6 +66,7 @@ import buddy.android.surface.theme.Palette
 import buddy.android.surface.theme.Palettes
 import buddy.android.ui.TimelineActivity
 import buddy.automation.PilotStatus
+import java.time.LocalTime
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -82,7 +89,8 @@ class SurfaceActivity : ComponentActivity() {
 
     /** Counts the times the home was asked for while it was already open. */
     private val returns = mutableIntStateOf(0)
-    private val balance by lazy { Balance(this) }
+    private val balance by lazy { Balance(this) { SurfaceStore.life.cue(Cue.PICKED_UP) } }
+    private var pausedAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -132,7 +140,7 @@ class SurfaceActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        Bubble.hide()
+        comeBack()
         balance.start()
         if (intent?.getBooleanExtra(EXTRA_LISTEN, false) == true) {
             intent.removeExtra(EXTRA_LISTEN)
@@ -147,9 +155,28 @@ class SurfaceActivity : ComponentActivity() {
         SurfaceStore.onScreen = false
         resumed.value = false
         balance.stop()
-        // Somewhere else on the phone: he comes too. Not before he has been introduced.
-        if (prefs.onboarded) Bubble.show(this)
+        pausedAt = SystemClock.elapsedRealtime()
+        // Somewhere else on the phone: he comes too, from where he is standing. Not before he has
+        // been introduced, and not when it is only the screen going off.
+        val life = SurfaceStore.life
+        if (prefs.onboarded && getSystemService(PowerManager::class.java)?.isInteractive != false) {
+            Bubble.show(this, life.spot) { if (!resumed.value) life.away = true }
+        }
         super.onPause()
+    }
+
+    /** Off the other app and back into the home, from wherever on the screen he was. */
+    private fun comeBack() {
+        val life = SurfaceStore.life
+        if (Bubble.spot != null && prefs.onboarded && !life.still) {
+            life.comeBack(Bubble::flyTo) { Bubble.hide() }
+            // Should that come to nothing, there must still be one of him, and only one.
+            window.decorView.postDelayed({ if (resumed.value && life.away) { Bubble.hide(); life.settle() } }, TAKEN_BY_MS)
+        } else {
+            Bubble.hide()
+            life.settle()
+        }
+        if (pausedAt > 0L && SystemClock.elapsedRealtime() - pausedAt > MISSED_YOU_MS) life.cue(Cue.PICKED_UP)
     }
 
     override fun onDestroy() {
@@ -202,6 +229,13 @@ class SurfaceActivity : ComponentActivity() {
         // One creature for every screen, so he keeps his mood across them. How big he is says
         // what he is doing: all of the home, on a card he has brought, or inside an app.
         val home = screen == Screen.HOME
+        var face by remember { mutableStateOf(Expression.RESTING) }
+        val drowsy by produceState(howLate()) {
+            while (true) {
+                value = howLate()
+                delay(60_000L)
+            }
+        }
         val brought = home && using == null && state.asking != null && mood != Mood.LISTENING
         CreatureStage(
             mood = if (state.locked) Mood.ASLEEP else mood,
@@ -209,17 +243,32 @@ class SurfaceActivity : ComponentActivity() {
             focusAnchorId = if (brought) state.asking?.id else null,
             onHoldStart = ::holdStart,
             onHoldEnd = ::holdEnd,
-            // Behind the phone's own screens he is out of the way, and the playground has a
-            // buddy of its own to poke at: one face at a time.
-            showCreature = home || screen == Screen.NETWORK,
+            // He is on every screen. Where one is about something else he has a seat in its corner.
             size = when {
-                !home -> CREATURE_SIZE
+                screen == Screen.PLAYGROUND -> CREATURE_POSING_SIZE
+                !home -> CREATURE_SEAT_SIZE
                 using != null && watching -> CREATURE_CURSOR_SIZE
                 brought -> CREATURE_ASKING_SIZE
                 else -> CREATURE_HOME_SIZE
             },
             senses = { Senses(voice = SurfaceStore.voice, tilt = balance.lean) },
-            onTap = { nudge++ },
+            onTap = {
+                when (screen) {
+                    Screen.HOME -> nudge++
+                    Screen.PHONE -> screen = Screen.PLAYGROUND
+                    Screen.PLAYGROUND -> face = Expression.entries[(face.ordinal + 1) % Expression.entries.size]
+                    else -> screen = Screen.HOME
+                }
+            },
+            tapLabel = when (screen) {
+                Screen.HOME -> "ask how things are"
+                Screen.PHONE -> "about buddy"
+                Screen.PLAYGROUND -> "next face"
+                else -> "go to buddy"
+            },
+            life = SurfaceStore.life,
+            face = face.takeIf { screen == Screen.PLAYGROUND },
+            drowsy = drowsy,
         ) {
             when (screen) {
                 Screen.HOME -> {
@@ -255,7 +304,6 @@ class SurfaceActivity : ComponentActivity() {
                                 Essential.DONE -> screen = Screen.TIMELINE
                             }
                         },
-                        onBuddy = { screen = Screen.PLAYGROUND },
                         onOpen = { Apps.open(this@SurfaceActivity, it) },
                     )
                 }
@@ -284,6 +332,8 @@ class SurfaceActivity : ComponentActivity() {
                 Screen.TIMELINE -> TimelineScreen(state.timeline, state.upcoming, onBack = back, onUndo = SurfaceStore::undo)
                 Screen.NETWORK -> NetworkScreen(onBack = back)
                 Screen.PLAYGROUND -> PlaygroundScreen(
+                    face = face,
+                    onFace = { face = it },
                     look = look,
                     onLook = onLook,
                     onBack = back,
@@ -291,6 +341,12 @@ class SurfaceActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private fun howLate(): Float {
+        val limits = Brain.policyProfile.limits
+        val now = LocalTime.now()
+        return drowsiness(now.hour * 60 + now.minute, limits.quietStartHour, limits.quietEndHour)
     }
 
     private fun tiles(): List<AppTile> = Apps.launchable(this).sortedBy { it.label.lowercase() }.map { AppTile(it.packageName, it.label, icon(it.packageName)) }
@@ -352,5 +408,10 @@ class SurfaceActivity : ComponentActivity() {
     companion object {
         /** Come up already listening: he was held from inside an app. */
         const val EXTRA_LISTEN = "app.buddy.extra.LISTEN"
+
+        /** By when the stage has surely taken him over from the bubble. */
+        private const val TAKEN_BY_MS = 3_500L
+        /** Away longer than this and he is glad to see you. */
+        private const val MISSED_YOU_MS = 10 * 60_000L
     }
 }

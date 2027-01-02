@@ -18,10 +18,13 @@ import buddy.android.surface.call.CallUi
 import buddy.android.surface.call.Phase
 import buddy.android.surface.creature.CreatureCanvas
 import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.rig.Expression
 import buddy.android.surface.creature.rig.InPlace
 import buddy.android.surface.creature.stage.CREATURE_ASKING_SIZE
 import buddy.android.surface.creature.stage.CREATURE_CURSOR_SIZE
 import buddy.android.surface.creature.stage.CREATURE_HOME_SIZE
+import buddy.android.surface.creature.stage.CREATURE_POSING_SIZE
+import buddy.android.surface.creature.stage.CREATURE_SEAT_SIZE
 import buddy.android.surface.home.Affordance
 import buddy.android.surface.home.CallsScreen
 import buddy.android.surface.home.ConversationScreen
@@ -98,11 +101,16 @@ fun main(args: Array<String>) {
     }
     val app = TablesApp(ctx)
     val apps = sampleApps(ctx)
+    // Just the GIFs asked for, while working on one: --only=trip,perch
+    args.firstOrNull { it.startsWith("--only=") }?.let {
+        motion(ctx, File(out, "docs").apply { mkdirs() }, app, quiet, morning, it.substringAfter('=').split(','))
+        return
+    }
 
     // A screen with the roaming creature over it, as SurfaceActivity draws it: the stage on
     // a fixed seed, run on a fixed frame clock for [ms] before the picture is taken.
-    fun staged(name: String, palette: Palette, state: SurfaceState?, mood: Mood, ms: Long, size: Dp, seed: Long = SEED, screen: @Composable () -> Unit) {
-        Staged(ctx, palette, 780, 1688, 2f, seed, mutableStateOf(mood), state?.asking?.id, size = mutableStateOf(size), screen = screen).use { s ->
+    fun staged(name: String, palette: Palette, state: SurfaceState?, mood: Mood, ms: Long, size: Dp, seed: Long = SEED, face: Expression? = null, screen: @Composable () -> Unit) {
+        Staged(ctx, palette, 780, 1688, 2f, seed, mutableStateOf(mood), state?.asking?.id, size = mutableStateOf(size), face = face, screen = screen).use { s ->
             s.clocked.advance(ms, stepMs = 33L)
             s.clocked.capture().writePng(File(out, "$name.png"))
         }
@@ -118,12 +126,14 @@ fun main(args: Array<String>) {
         staged("07-using-$look", palette, quiet, Mood.WORKING, 1_700L, CREATURE_HOME_SIZE, screen = home(quiet, Mood.WORKING, beat = app.looking))
         staged("08-watching-$look", palette, quiet, Mood.WORKING, 2_400L, CREATURE_CURSOR_SIZE, screen = home(quiet, Mood.WORKING, beat = app.picking, watching = true))
         staged("09-may-i-$look", palette, quiet, Mood.NEEDS_YOU, 2_400L, CREATURE_CURSOR_SIZE, screen = home(quiet, Mood.NEEDS_YOU, beat = app.asking, watching = true))
-        shot("10-phone-$look", palette) { PhoneScreen(apps, onBack = {}, onEssential = {}, onBuddy = {}, onOpen = {}) }
-        shot("11-calls-$look", palette) { CallsScreen(sampleCalls, onBack = {}, onCall = {}) }
-        shot("12-texts-$look", palette) { TextsScreen(sampleThreads, onBack = {}, onOpen = {}) }
-        shot("13-conversation-$look", palette) { ConversationScreen(sampleThreads[0], sampleLines, onBack = {}, onSend = {}) }
-        shot("14-timeline-$look", palette) { TimelineScreen(quiet.timeline, quiet.upcoming, onBack = {}, onUndo = {}) }
-        shot("15-playground-$look", palette) { PlaygroundScreen(Look.SYSTEM, onLook = {}, onBack = {}, onRawTimeline = {}) }
+        // Where a screen is about something else he is on his seat in the corner of it.
+        fun seated(name: String, screen: @Composable () -> Unit) = staged("$name-$look", palette, null, Mood.RESTING, 1_500L, CREATURE_SEAT_SIZE, screen = screen)
+        seated("10-phone") { PhoneScreen(apps, onBack = {}, onEssential = {}, onOpen = {}) }
+        seated("11-calls") { CallsScreen(sampleCalls, onBack = {}, onCall = {}) }
+        seated("12-texts") { TextsScreen(sampleThreads, onBack = {}, onOpen = {}) }
+        seated("13-conversation") { ConversationScreen(sampleThreads[0], sampleLines, onBack = {}, onSend = {}) }
+        seated("14-timeline") { TimelineScreen(quiet.timeline, quiet.upcoming, onBack = {}, onUndo = {}) }
+        staged("15-playground-$look", palette, null, Mood.RESTING, 1_500L, CREATURE_POSING_SIZE, face = Expression.PROUD) { PlaygroundScreen(Expression.PROUD, onFace = {}, look = Look.SYSTEM, onLook = {}, onBack = {}, onRawTimeline = {}) }
 
         // The call. buddy holds the dialer role and the phone app is not in the image, so
         // this is the only call screen on the device.
@@ -220,11 +230,12 @@ fun main(args: Array<String>) {
 }
 
 /** Everything that moves, as GIFs. */
-private fun motion(ctx: Context, docs: File, app: TablesApp, quiet: SurfaceState, morning: SurfaceState) {
+private fun motion(ctx: Context, docs: File, app: TablesApp, quiet: SurfaceState, morning: SurfaceState, only: List<String>? = null) {
     val light = Palettes.light
     // Drawn one after another on this thread, encoded alongside.
     val encoding = ArrayList<CompletableFuture<Void>>()
     fun gif(name: String, width: Int = 300, frames: () -> List<BufferedImage>) {
+        if (only != null && name !in only) return
         val drawn = frames().map { it.scaledTo(width) }
         encoding += CompletableFuture.runAsync { writeGif(File(docs, "$name.gif"), drawn, listOf(GIF_FRAME_MS.toInt())) }
     }
@@ -233,6 +244,8 @@ private fun motion(ctx: Context, docs: File, app: TablesApp, quiet: SurfaceState
     gif("wake") {
         Clocked(ctx, light, 390, 844, 1f) { WakeScreen(onDone = {}) }.use { it.record(WakeFilm.DURATION_MS.toLong() - GIF_FRAME_MS) }
     }
+    // Follow him: home, your apps, out over one of them, and back. One of him, all the way.
+    gif("trip") { trip(ctx, light, quiet, app) }
     // Nothing going on: a finger moves about near him, then pokes him.
     gif("alive") {
         val mood = mutableStateOf(Mood.RESTING)
@@ -302,7 +315,7 @@ private fun motion(ctx: Context, docs: File, app: TablesApp, quiet: SurfaceState
         }
     }
     gif("moods", width = 240) { moodCycle(ctx) }
-    bootGif(File(docs, "boot.gif"))
+    if (only == null) bootGif(File(docs, "boot.gif"))
     encoding.forEach { it.join() }
 }
 

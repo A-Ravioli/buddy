@@ -8,6 +8,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import buddy.android.BuddyApp
 import buddy.android.cognition.Brain
+import buddy.android.surface.SurfaceStore
 import buddy.perception.NotificationNormalizer
 import buddy.triage.TriageClass
 
@@ -40,7 +41,10 @@ class BuddyNotificationAssistant : NotificationAssistantService() {
             TriageClass.DROP -> NotificationManager.IMPORTANCE_NONE
             TriageClass.FILE -> NotificationManager.IMPORTANCE_MIN
             TriageClass.ACT_NOW, TriageClass.ACT_LATER -> NotificationManager.IMPORTANCE_LOW
-            TriageClass.ESCALATE -> return null
+            TriageClass.ESCALATE -> {
+                SurfaceStore.incoming()
+                return null
+            }
         }
         val signals = Bundle().apply { putInt(Adjustment.KEY_IMPORTANCE, importance) }
         Log.d(BuddyApp.TAG, "assistant: ${sbn.packageName} -> ${strongest.klass} (${strongest.reasons.joinToString()})")

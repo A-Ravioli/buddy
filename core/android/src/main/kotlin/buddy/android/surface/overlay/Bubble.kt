@@ -8,7 +8,13 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -24,44 +30,165 @@ import buddy.android.surface.creature.rig.PoseAnimator
 import buddy.android.surface.creature.rig.Skin
 import buddy.android.surface.creature.rig.pose
 import buddy.android.surface.creature.stage.Blinker
+import buddy.android.surface.creature.stage.Crossing
+import buddy.android.surface.creature.stage.Spot
 import buddy.android.surface.creature.stage.alive
 import buddy.android.surface.theme.Look
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.random.Random
+import buddy.android.surface.creature.brain.Rect as BrainRect
 
 /**
  * buddy when you are in an app: small, at the edge of the screen, on top of whatever it is. He
  * is how you get back, since the phone has no home button that means anything else. Tap him to
  * go to him; hold him to talk from where you are; drag him out of the way.
  *
- * A plain View on the window manager, drawn with the lock screen's painter. He blinks and looks
- * about now and then, and draws nothing in between.
+ * He is the same one as in the home, so he doesn't appear: he jumps out of it, from where he was
+ * standing to where he was last left ([Flight]), and when you go back he jumps into his place
+ * there ([flyTo]).
  *
- * VERIFY on the build host: SYSTEM_ALERT_WINDOW is granted to a platform-signed app.
+ * Plain Views on the window manager, drawn with the lock screen's painter. Once he is down he
+ * blinks and looks about now and then, and draws nothing in between. Main thread only.
  */
 object Bubble {
     private var view: BubbleView? = null
+    private var flight: Flight? = null
 
-    /** Main thread. Safe to call when he is already there. */
-    fun show(context: Context) {
+    /** Where he was last put, as shares of the screen: he stays where he is left. */
+    private var restX = 1f
+    private var restY = 0.62f
+
+    /** Where he is now, over an app; null when he isn't. */
+    val spot: Spot? get() = flight?.spot ?: view?.spot
+
+    /**
+     * Puts him over the app, out of [from] when he was somewhere. [out] is called once he is drawn
+     * here, so whoever had him can let go. Safe to call when he is already there.
+     */
+    fun show(context: Context, from: Spot? = null, out: () -> Unit = {}) {
         if (view != null) return
-        val app = context.applicationContext
-        val wm = app.getSystemService(WindowManager::class.java)
-        val v = BubbleView(app, wm)
-        runCatching { wm.addView(v, v.params) }
-            .onSuccess { view = v }
-            .onFailure { Log.w(BuddyApp.TAG, "could not put buddy over the app", it) }
+        try {
+            val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+            val over = context.applicationContext.createDisplayContext(display)
+                .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+            val wm = over.getSystemService(WindowManager::class.java)
+            val screen = wm.maximumWindowMetrics.bounds
+            val v = BubbleView(over, wm, screen.width(), screen.height(), restX, restY)
+            val still = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+            val flies = from != null && !still
+            if (flies) v.alpha = 0f
+            wm.addView(v, v.params)
+            view = v
+            if (flies) {
+                val f = Flight(over, from!!, v.spot, v.screen, v.skin, v.eyes, out) { land(wm) }
+                wm.addView(f, f.params)
+                flight = f
+            } else {
+                v.arrive()
+                v.post(out)
+            }
+        } catch (t: Throwable) {
+            Log.w(BuddyApp.TAG, "could not put buddy over the app", t)
+            hide()
+        }
+    }
+
+    /** Down: the small one takes over from the one in the air, which goes once that has been drawn. */
+    private fun land(wm: WindowManager) {
+        val f = flight ?: return
+        val v = view ?: return
+        v.alpha = 1f
+        v.postOnAnimation { v.postOnAnimation { if (flight === f) { flight = null; runCatching { wm.removeView(f) } } } }
+    }
+
+    /** Back into the home, whose place for him is [to]. He stays drawn there until [hide]. */
+    fun flyTo(to: Spot, landed: () -> Unit) {
+        val small = view
+        val from = spot
+        if (small == null || from == null) return landed()
+        try {
+            val wm = small.context.getSystemService(WindowManager::class.java)
+            val before = flight
+            val f = Flight(small.context, from, to, small.screen, small.skin, small.eyes, {
+                small.alpha = 0f
+                before?.let { runCatching { wm.removeView(it) } }
+            }, landed)
+            wm.addView(f, f.params)
+            flight = f
+        } catch (t: Throwable) {
+            Log.w(BuddyApp.TAG, "could not jump back", t)
+            landed()
+        }
     }
 
     fun hide() {
-        val v = view ?: return
+        for (v in listOfNotNull(flight, view)) runCatching { v.context.getSystemService(WindowManager::class.java).removeViewImmediate(v) }
+        view?.let { restX = it.restX; restY = it.restY }
+        flight = null
         view = null
-        runCatching { v.context.getSystemService(WindowManager::class.java).removeView(v) }
+    }
+
+    /** Something is about to arrive at the top of the screen, and he knows. Any thread. */
+    fun glanceUp() {
+        Handler(Looper.getMainLooper()).post { view?.glanceUp() }
     }
 }
 
-private class BubbleView(context: Context, private val wm: WindowManager) : View(context) {
+/** A window for him to be in, over everything, in the screen's own pixels from its very corner. */
+private fun overlay(width: Int, height: Int, flags: Int) = WindowManager.LayoutParams(
+    width, height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or flags,
+    PixelFormat.TRANSLUCENT,
+).apply {
+    gravity = Gravity.TOP or Gravity.START
+    fitInsetsTypes = 0
+    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+}
+
+/**
+ * Him in the air between the home and his place over an app. The window is the whole screen,
+ * because a small one dragged along a curve lags behind itself; it takes no touches, and as a
+ * trusted overlay it doesn't stop the app under it taking them. It is there for half a second.
+ */
+@SuppressLint("ViewConstructor")
+private class Flight(
+    context: Context, from: Spot, to: Spot, screen: BrainRect,
+    private val skin: Skin, private val eyes: Int,
+    private var out: (() -> Unit)?, private val landed: () -> Unit,
+) : View(context) {
+    private val crossing = Crossing(from, to, screen)
+    private val painter = FacePainter()
+    private val bounds = RectF()
+    private var last = 0L
+    private var finished = false
+    val spot: Spot get() = crossing.spot
+
+    val params = overlay(
+        WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+    ).apply { setTrustedOverlay() }
+
+    override fun onDraw(canvas: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        if (!finished) crossing.step(if (last == 0L) 0f else (now - last).toFloat())
+        last = now
+        val s = crossing.spot
+        bounds.set(s.x - s.size / 2f, s.y - s.size / 2f, s.x + s.size / 2f, s.y + s.size / 2f)
+        painter.draw(canvas, bounds, crossing.pose, skin, eyes, eyes)
+        out?.let { out = null; post(it) }
+        when {
+            !crossing.done -> postInvalidateOnAnimation()
+            !finished -> { finished = true; post(landed) }
+        }
+    }
+}
+
+@SuppressLint("ViewConstructor")
+private class BubbleView(
+    context: Context, private val wm: WindowManager,
+    private val screenWidth: Int, private val screenHeight: Int, atX: Float, atY: Float,
+) : View(context) {
     private val density = resources.displayMetrics.density
     private val size = (SIZE_DP * density).toInt()
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -78,25 +205,42 @@ private class BubbleView(context: Context, private val wm: WindowManager) : View
         Look.LIGHT -> false
         Look.DARK -> true
     }
-    private val skin = if (dark) Skin.WHITE else Skin.ORANGE
-    private val eyes = if (dark) 0xFF000000.toInt() else 0xFFF6F4F1.toInt()
+    val skin = if (dark) Skin.WHITE else Skin.ORANGE
+    val eyes = if (dark) 0xFF000000.toInt() else 0xFFF6F4F1.toInt()
 
-    val params = WindowManager.LayoutParams(
-        size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-        PixelFormat.TRANSLUCENT,
-    ).apply {
-        gravity = Gravity.TOP or Gravity.START
-        x = resources.displayMetrics.widthPixels - size - margin
-        y = (resources.displayMetrics.heightPixels * 0.62f).toInt()
+    private val margin = (6 * density).toInt()
+    val params = overlay(size, size, 0).apply {
+        x = if (atX < 0.5f) margin else screenWidth - size - margin
+        y = (atY * screenHeight).toInt().coerceIn(0, screenHeight - size)
     }
-    private val margin get() = (6 * density).toInt()
+
+    val screen = BrainRect(0f, 0f, screenWidth.toFloat(), screenHeight.toFloat())
+    val spot: Spot get() = Spot(params.x + size / 2f, params.y + size / 2f, size.toFloat())
+    val restX: Float get() = if (params.x + size / 2 < screenWidth / 2) 0f else 1f
+    val restY: Float get() = params.y / screenHeight.toFloat()
 
     init {
         contentDescription = "buddy. Tap to go back to him, hold to talk."
+    }
+
+    /** From nowhere, when there is nowhere he was. */
+    fun arrive() {
         scaleX = 0f
         scaleY = 0f
         animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(2f)).start()
+    }
+
+    fun glanceUp() {
+        removeCallbacks(moment)
+        look(0f, -1f)
+        postDelayed(moment, 1_800L)
+    }
+
+    private fun look(x: Float, y: Float) {
+        animator.animateTo(Expression.RESTING.pose.copy(gazeX = x, gazeY = y), react = true)
+        blinker.now(clock)
+        last = 0L
+        invalidate()
     }
 
     // ---- alive, in moments
@@ -104,11 +248,7 @@ private class BubbleView(context: Context, private val wm: WindowManager) : View
     private val moment = object : Runnable {
         override fun run() {
             val away = animator.target == Expression.RESTING.pose && random.nextBoolean()
-            val rest = Expression.RESTING.pose
-            animator.animateTo(if (away) rest.copy(gazeX = random.nextFloat() * 2 - 1, gazeY = random.nextFloat() - 0.5f) else rest, react = true)
-            blinker.now(clock)
-            last = 0L
-            invalidate()
+            if (away) look(random.nextFloat() * 2 - 1, random.nextFloat() - 0.5f) else look(0f, 0f)
             postDelayed(this, random.nextLong(1_800L, 5_000L))
         }
     }
@@ -192,13 +332,13 @@ private class BubbleView(context: Context, private val wm: WindowManager) : View
 
     private fun place(x: Int, y: Int) {
         params.x = x
-        params.y = y.coerceIn(0, resources.displayMetrics.heightPixels - size)
+        params.y = y.coerceIn(0, screenHeight - size)
         runCatching { wm.updateViewLayout(this, params) }
     }
 
     /** Lets go: he slides to whichever side is nearer. */
     private fun toEdge() {
-        val right = resources.displayMetrics.widthPixels - size - margin
+        val right = screenWidth - size - margin
         val target = if (abs(params.x - margin) < abs(params.x - right)) margin else right
         ValueAnimator.ofInt(params.x, target).apply {
             duration = 260

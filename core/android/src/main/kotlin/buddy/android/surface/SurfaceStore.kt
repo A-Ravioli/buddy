@@ -11,6 +11,8 @@ import buddy.android.cognition.Wakes
 import buddy.android.device.Apps
 import buddy.android.ledger.LedgerHolder
 import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.brain.Cue
+import buddy.android.surface.creature.stage.CreatureLife
 import buddy.android.surface.home.ChatItem
 import buddy.android.surface.home.Exchange
 import buddy.android.surface.home.Decision
@@ -21,6 +23,7 @@ import buddy.android.surface.home.SurfaceState
 import buddy.android.surface.home.TimelineEntry
 import buddy.android.surface.home.Affordance
 import buddy.android.surface.lockscreen.LockFace
+import buddy.android.surface.overlay.Bubble
 import buddy.android.surface.theme.SurfaceDomain
 import buddy.android.voice.CommandHandler
 import buddy.cognition.Planned
@@ -79,6 +82,17 @@ object SurfaceStore {
     /** How loud the person is while he listens, 0 to 1. He moves with it. */
     @Volatile
     var voice: Float = 0f
+
+    /** The one of him, which outlives any window he is in. */
+    val life = CreatureLife()
+
+    /**
+     * A notification that will be shown to the person is on its way, and he has seen it first:
+     * he looks up before it lands. Called from the assistant, off the main thread.
+     */
+    fun incoming() {
+        if (onScreen) life.cue(Cue.INCOMING) else Bubble.glanceUp()
+    }
 
     fun ask(a: Ask) {
         asked.value = a

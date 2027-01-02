@@ -55,7 +55,7 @@ sealed interface Touch {
  * things it must never sit on top of (text, buttons, cards); [anchors] are named targets
  * (cards) it may walk to; [focusAnchorId] names the one needing you; [composerAnchor] is
  * where it goes to listen. [home], when the screen has one, is the spot in the middle of it
- * that is the creature's own: it stays there instead of roaming. [attention] is something
+ * that is the creature's own: it leaps there from wherever it was, and stays. [attention] is something
  * worth watching from wherever it is (the text being typed).
  */
 data class World(
@@ -69,7 +69,21 @@ data class World(
     val reducedMotion: Boolean = false,
     val home: Rect? = null,
     val attention: Rect? = null,
+    /** How late it is for him, 0 to 1: heavy lids, slower, and asleep sooner. */
+    val drowsy: Float = 0f,
 )
+
+/** Something that happened to the phone or the screen, which he notices. */
+enum class Cue {
+    /** Someone has picked the phone up. */
+    PICKED_UP,
+    /** Something is about to arrive at the top of the screen. */
+    INCOMING,
+    /** He is to press what he is standing on. If he is on his way somewhere, he presses it by landing. */
+    STOMP,
+    /** He has been handed some words. */
+    GULP,
+}
 
 /** What the creature is doing, as a state. */
 enum class Behaviour {
@@ -115,4 +129,10 @@ data class CreatureFrame(
     val behaviour: Behaviour,
     /** False when nothing visible is changing, so the stage may drop its frame rate. */
     val isMoving: Boolean,
+    /** In the middle of a [Leap]. */
+    val leaping: Boolean = false,
+    /** How far his lids are down of their own accord, 0 to 1: late at night, or a yawn. */
+    val lid: Float = 0f,
+    /** Counts the times he has landed, so what he lands on can answer. */
+    val landings: Int = 0,
 )

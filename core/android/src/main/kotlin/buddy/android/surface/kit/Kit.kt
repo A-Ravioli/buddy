@@ -46,6 +46,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import buddy.android.surface.creature.Companion
+import buddy.android.surface.creature.stage.CREATURE_SEAT_SIZE
+import buddy.android.surface.creature.stage.creatureHome
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.SurfaceDomain
 import buddy.android.surface.theme.Type
@@ -127,9 +129,9 @@ fun IconButton(
     ) { IconMark(icon, color, size = size * 0.46f) }
 }
 
-/** The top of every screen that isn't home: a way back, and what this is. */
+/** The top of every screen that isn't home: a way back, what this is, and his seat ([seat]), where he comes to sit. */
 @Composable
-fun ScreenHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
+fun ScreenHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, seat: Boolean = true, trailing: @Composable RowScope.() -> Unit = {}) {
     val p = LocalPalette.current
     Row(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -139,6 +141,7 @@ fun ScreenHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifie
         IconButton(Icon.BACK, "Back", background = p.card, modifier = Modifier.floating(CircleShape, lift = 6.dp), onClick = onBack)
         BasicText(title, style = Type.header.copy(color = p.text), modifier = Modifier.weight(1f))
         trailing()
+        if (seat) Box(Modifier.size(CREATURE_SEAT_SIZE).creatureHome())
     }
 }
 
