@@ -289,7 +289,7 @@ call through the harness, still the policy engine between the model and the worl
 | `wait_for(task_id, signal, until)` | state | none |
 | `block(task_id, question, options, recommend)` | state | none; this is how it asks |
 | `propose_action(...)` | act | mandate, then style, then second opinion, then policy |
-| `drive_app(package, goal, budget)` | act | mandate + per-step policy, most conservative level |
+| `drive_app(goal)`, through `propose_action` | act | mandate and policy for the job; a yes from the person for each tap that commits them |
 | `speak_to(number, goal, script)` | act | mandate; always escalates on first use per callee |
 | `finish(task_id, outcome)` | state | none |
 
@@ -311,6 +311,12 @@ What is missing is the loop above the pieces:
   through content capture before every step, aborts to BLOCKED on drift, and writes the
   whole trace to the task journal. Vision steps never enter credentials or payment
   details — the recipe path or the human does that.
+
+  **Built** (`core/automation/Pilot.kt`, `core/android/.../automation/`), with three changes from
+  that design. It runs on a display of its own rather than the person's, so it can work while they
+  use the phone, and be watched. Recipes stay their own actions rather than being tried first. And
+  the boundary inside an app is the single committing tap: the pilot decides in code, from the
+  app's own label, whether a tap sends, buys, books or deletes, and asks about that one.
 - **Voice reach.** `speak_to` is buddy on the phone to a restaurant or a utility, using
   the dialer it already owns and on-device TTS. First call to any callee escalates for
   approval; the transcript lands in the task journal; buddy states it is an assistant when
@@ -359,7 +365,7 @@ phone.
 | 3 | Mandate in the policy engine, before the existing rules | **Done** | `eval/mandate`: ten jobs that exceed their authority, none of which may return `Run` at maximum trust, each caught by the mandate itself and each passing once the mandate is widened |
 | 4 | Tool surface: `recall`, `read_thread`, `open_task`, `note_state`, `wait_for`, `block`, `finish` | **Done** | The wake slice carries the working set, not the transcript; `recall` never returns a retired note |
 | 5 | Memory provenance, reversal, promotion | **Provenance and reversal done**; promotion to the profile is still by hand | A four-case reversal corpus: the retired note leaves retrieval, stays in the record, and is never shown to the next consolidation |
-| 6 | `drive_app` loop, then `speak_to` | **Not started** | Recipe drift aborts to BLOCKED; no vision step ever enters a credential |
+| 6 | `drive_app` loop, then `speak_to` | **`drive_app` built**, not yet run on a phone or against the real model; `speak_to` not started | `PilotTest`: no committing tap without a yes, whatever the model or the screen says; no step ever enters a credential; it always ends |
 | 7 | `forget(source)` and the tombstone | **Done** | After forget, no event, note, or index row from that source is retrievable, and the ledger is append-only again |
 
 ### What the phone runs today
@@ -374,9 +380,9 @@ agent as a `USER_TURN` wake.
 
 ### What is not built
 
-- **`drive_app` and `speak_to`.** `RecipeRunner` and `VisionFallback` both exist and
-  neither is wired into the tool surface yet, so the agent's reach is still the
-  connectors.
+- **`speak_to`.** The agent can use apps but not make a phone call.
+- **`drive_app` after a restart.** A job in an app lives in memory: if the process dies, the
+  app closes with it and the task has to start that part again.
 - **A note is promoted to the profile by hand.** The evidence is recorded; the
   promotion step in section 6 is not automated.
 - **Nothing has run against the real API.** Every test drives a scripted agent. The

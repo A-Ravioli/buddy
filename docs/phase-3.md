@@ -14,7 +14,7 @@ Built on the Phase 2 branch; separate PR.
 | Two generic recipes (carrier reschedule, retailer return) and the registry | Done; the founder's apps get theirs written against captured screens | `core/automation/Recipes.kt` |
 | Input injection through the framework and a driver over content capture | Written for the phone | `core/android/.../CaptureDriver.kt` |
 | Recipes as actions: registry extension, a connector, policy classification (shopping, soft, external) | **Done, tested** via the registry | `core/actuation/RecipeConnector.kt`, `Actions.register` |
-| Vision fallback: screenshot in, one move out, structured | Written against the SDK and compiled; the screenshot capture and the loop are build-host work | `core/cognition/VisionFallback.kt` |
+| Vision fallback: screenshot in, one move out, structured | Wired into `drive_app` (docs/07, step 6): the loop is `core/automation/Pilot.kt`, tested; the background display it runs on is `core/android/.../automation/BackgroundScreen.kt`, which needs the phone | `core/cognition/VisionFallback.kt` |
 | Money: categorisation by rules and overrides, anomaly flags, bill proposals from recurring charges that policy still gates | **Done, tested** | `core/money` |
 | Shopping: delivery tracking by tracking number with forward-only status | **Done, tested** | `core/logistics/DeliveryTracker` |
 | Travel: itineraries from confirmations (flights, trains, hotels) | **Done, tested** | `core/logistics/ItineraryBuilder` |
