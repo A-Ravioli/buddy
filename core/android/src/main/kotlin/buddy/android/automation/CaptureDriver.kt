@@ -5,7 +5,9 @@ import android.content.Intent
 import android.hardware.input.InputManager
 import android.os.SystemClock
 import android.util.Log
+import android.view.Display
 import android.view.InputDevice
+import android.view.InputEvent
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -21,7 +23,7 @@ import buddy.perception.capture.CaptureSnapshot
  * a platform API, available because the app compiles with platform_apis. No
  * Accessibility service sits in the loop.
  */
-class InputInjector(context: Context) {
+class InputInjector(context: Context, private val displayId: Int = Display.DEFAULT_DISPLAY) {
     private val im = context.getSystemService(InputManager::class.java)
 
     fun tap(x: Int, y: Int): Boolean {
@@ -56,10 +58,9 @@ class InputInjector(context: Context) {
         return inject(MotionEvent.obtain(down, down + durationMs, MotionEvent.ACTION_UP, x2.toFloat(), y2.toFloat(), 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN })
     }
 
-    private fun inject(e: android.view.InputEvent): Boolean = try {
-        // Platform API: InputManager.injectInputEvent(event, mode). Mode 2 waits for the event to finish.
-        val m = InputManager::class.java.getMethod("injectInputEvent", android.view.InputEvent::class.java, Int::class.javaPrimitiveType)
-        m.invoke(im, e, 2) as Boolean
+    private fun inject(e: InputEvent): Boolean = try {
+        e.setDisplayId(displayId)
+        im.injectInputEvent(e, InputManager.INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH)
     } catch (t: Throwable) {
         Log.w(BuddyApp.TAG, "inject failed", t)
         false

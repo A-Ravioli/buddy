@@ -12,6 +12,7 @@ import android.speech.tts.TextToSpeech
 import android.util.Log
 import buddy.actuation.Actions
 import buddy.android.BuddyApp
+import buddy.android.automation.PhoneUse
 import buddy.android.cognition.Brain
 import buddy.android.cognition.Wakes
 import buddy.android.device.Apps
@@ -109,6 +110,7 @@ object CommandHandler {
                 return "Networks are on the screen."
             }
             is Command.Open -> return open(c.app)
+            is Command.Do -> return PhoneUse.start(c.goal)
             else -> Unit
         }
         val ledger = LedgerHolder.getOrNull() ?: return "The ledger is locked until you unlock the phone."
@@ -159,7 +161,7 @@ object CommandHandler {
                 Wakes.onUserTurn(c.text)
                 "Let me look at that."
             }
-            is Command.Torch, is Command.Network, is Command.Open -> "" // answered above
+            is Command.Torch, is Command.Network, is Command.Open, is Command.Do -> "" // answered above
         }
     }
 

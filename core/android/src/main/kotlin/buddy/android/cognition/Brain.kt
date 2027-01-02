@@ -8,13 +8,15 @@ import buddy.actuation.Executor
 import buddy.android.actuation.CalendarConnector
 import buddy.android.actuation.NotificationActionConnector
 import buddy.android.actuation.SmsConnector
+import buddy.android.automation.PhoneConnector
+import buddy.automation.Pilot
 import buddy.cognition.Agent
 import buddy.cognition.AnthropicCloudAgent
 import buddy.cognition.AnthropicCloudModel
 import buddy.cognition.BriefPlanner
-import buddy.cognition.CloudModel
 import buddy.cognition.MemoryConsolidator
 import buddy.cognition.TriageRecorder
+import buddy.cognition.VisionFallback
 import buddy.entities.EntityStore
 import buddy.policy.Domain
 import buddy.policy.HardLimits
@@ -73,6 +75,11 @@ object Brain {
     var agent: Agent? = null
         private set
 
+    /** What he sees with when he uses an app (docs/07, `drive_app`). Null without a cloud key. */
+    @Volatile
+    var eyes: VisionFallback? = null
+        private set
+
     @Volatile
     var memory: MemoryConsolidator? = null
         private set
@@ -99,6 +106,8 @@ object Brain {
         buddy.actuation.Actions.register(buddy.money.MoneyActions.PAY_BILL, listOf("payee", "reference"))
         buddy.actuation.Actions.register(buddy.automation.Recipes.RESCHEDULE_DELIVERY, listOf("package", "tracking", "day"))
         buddy.actuation.Actions.register(buddy.automation.Recipes.START_RETURN, listOf("package", "order_id", "reason"))
+        buddy.actuation.Actions.register(Pilot.DRIVE_APP, listOf("goal"))
+        eyes = client?.let { VisionFallback(it) }
         val dm = appContext.resources.displayMetrics
         val captureDriver = buddy.android.automation.CaptureDriver(appContext, dm.widthPixels, dm.heightPixels)
         val recipes = object : buddy.actuation.RecipeRunnerFacade {
@@ -109,7 +118,7 @@ object Brain {
             }
             override fun available() = buddy.automation.Recipes.all().map { it.packageName to it.name }.toSet()
         }
-        val exec = Executor(ledger, listOf(NotificationActionConnector(appContext), CalendarConnector(appContext), SmsConnector(appContext), buddy.actuation.RecipeConnector(recipes)))
+        val exec = Executor(ledger, listOf(NotificationActionConnector(appContext), CalendarConnector(appContext), SmsConnector(appContext), buddy.actuation.RecipeConnector(recipes), PhoneConnector(appContext)))
         executor = exec
         val style = loadStyle(ledger)
         val store = TaskStore(ledger)

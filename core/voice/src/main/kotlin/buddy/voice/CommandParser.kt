@@ -31,6 +31,8 @@ sealed class Command {
     data class Open(val app: String) : Command()
     /** Standing instructions: "don't reply to my mum for me", "always accept invites from Alex" */
     data class Instruction(val text: String) : Command()
+    /** "book a table for Thursday", "order more coffee": something done by using an app. */
+    data class Do(val goal: String) : Command()
     data class Unknown(val text: String) : Command()
 }
 
@@ -51,6 +53,11 @@ object CommandParser {
     private val online = Regex("""^(?:(?:get|put)\s+me\s+|go\s+)?(?:back\s+)?online$""", RegexOption.IGNORE_CASE)
     private val open = Regex("""^(?:open|launch|start|show me)\s+(?<app>.{2,40})$""", RegexOption.IGNORE_CASE)
     private val instruction = Regex("""^(?:from now on|always|never|don't|do not|stop)\b""", RegexOption.IGNORE_CASE)
+
+    private val job = Regex(
+        """^(?:please\s+|can you\s+|could you\s+|go(?:\s+and)?\s+)*(?:book|order|buy|reserve|find(?! out what)|look up|look for|search|check(?! with)|compare|play|post|download|install|log|fill in|sign me up|top up|renew|track|get me(?! (?:back )?online)|use (?:the|my) phone to)\b.+$""",
+        RegexOption.IGNORE_CASE,
+    )
 
     fun parse(raw: String): Command {
         val text = raw.trim().replace(wake, "").trim().trimEnd('.', '!', '?').trim()
@@ -76,6 +83,7 @@ object CommandParser {
         reschedule.matchEntire(text)?.let { return Command.Reschedule(it.groups["what"]!!.value.trim(), it.groups["to"]?.value?.trim()) }
         reply.matchEntire(text)?.let { return Command.Reply(it.groups["text"]!!.value.trim()) }
         recall.matchEntire(text)?.let { return Command.Recall(text) }
+        job.matchEntire(text)?.let { return Command.Do(text) }
         if (text.endsWith("?") || raw.trim().endsWith("?")) return Command.Recall(text)
         return Command.Unknown(text)
     }

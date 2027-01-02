@@ -36,6 +36,19 @@ class CommandParserTest {
     }
 
     @Test
+    fun `things done by using an app`() {
+        assertEquals(Command.Do("book a table for two on Thursday"), p("Hey buddy, book a table for two on Thursday"))
+        assertEquals(Command.Do("order more coffee"), p("order more coffee."))
+        assertIs<Command.Do>(p("can you find a train to Bath tomorrow morning?"))
+        assertIs<Command.Do>(p("check how much is left on my data plan"))
+        // Everything that already had a meaning keeps it.
+        assertIs<Command.Open>(p("open Resy"))
+        assertIs<Command.Recall>(p("what did Sam say about Thursday"))
+        assertIs<Command.Instruction>(p("always book the aisle seat"))
+        assertEquals(Command.Network, p("get me online"))
+    }
+
+    @Test
     fun `control words and standing instructions`() {
         assertEquals(Command.Pause, p("buddy stop listening"))
         assertEquals(Command.Pause, p("pause"))
