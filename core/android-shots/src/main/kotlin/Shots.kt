@@ -230,7 +230,7 @@ fun main(args: Array<String>) {
     // The README's images, assembled from the above into docs/.
     val docs = File(out, "docs").apply { mkdirs() }
     fun png(name: String) = ImageIO.read(File(out, "$name.png"))
-    fun row(name: String, width: Int, vararg shots: String) = panels(shots.map { png(it).let { s -> if (it.startsWith("08") || it.startsWith("09")) s.inPhone() else s } }, width).writePng(File(docs, "$name.png"))
+    fun row(name: String, width: Int, vararg shots: String) = panels(shots.map { png(it).let { s -> if (name == "using" || name == "dark") s.inPhone() else s } }, width).writePng(File(docs, "$name.png"))
     row("home", 360, "01-home-light", "03-asking-light", "04-reply-light")
     row("talking", 300, "02-standing-light", "05-listening-light", "06-typing-light", "07-using-light")
     row("using", 360, "07-using-light", "08-watching-light", "09-may-i-light")

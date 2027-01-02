@@ -142,7 +142,7 @@ half4 main(float2 p) {
     float deep = clamp(up, 0.0, 1.0);
     float well = (0.12 + 0.78 * deep * deep) * smoothstep(-0.12, 0.4, up) * (0.9 + 0.3 * lit);
     float3 wellHue = around(x * 0.55 + t * 0.04 + 0.12 * sin(x * 4.0 - t * 0.4) + 0.25 * deep);
-    float veil = smoothstep(-0.26, 0.1, (p.y - (size.y - foot)) / foot);
+    float veil = smoothstep(-0.1, 0.08, (p.y - (size.y - foot)) / foot);
 
     // It comes on from the foot upwards.
     float risen = smoothstep(0.0, 0.35, on * 1.35 - (1.0 - p.y / size.y));

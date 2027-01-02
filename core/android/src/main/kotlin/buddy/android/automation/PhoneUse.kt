@@ -95,6 +95,8 @@ object PhoneUse {
             pilot = p
         }
         try {
+            // From the moment he starts, not from his first move, which is a look and a think away.
+            show(context, goal, screen, Glimpse(PilotStatus.ACTING, "On it"))
             val r = p.run(goal)
             Log.i(BuddyApp.TAG, "pilot: ${r.reason} after ${r.trace.size} step(s)")
             onEnd(r.ok, r.say)
