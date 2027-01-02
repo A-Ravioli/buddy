@@ -55,6 +55,12 @@ class PilotTest {
     }
 
     @Test
+    fun `letting an app have something is yours to decide, and refusing it is not worth asking`() {
+        for (b in listOf("Allow", "ALLOW", "While using the app", "Only this time", "Install")) assertTrue(Guard.commits(tap(b), b), b)
+        for (b in listOf("Don't allow", "DON\u2019T ALLOW", "Not now")) assertFalse(Guard.commits(tap(b), b), b)
+    }
+
+    @Test
     fun `after a no, he does not think he did it`() {
         val phone = Phone(look(button("Book")))
         lateinit var p: Pilot

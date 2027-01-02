@@ -208,7 +208,8 @@ set_up() {
     say "Making him the phone"
     local role
     for role in HOME ASSISTANT SMS DIALER CALL_SCREENING; do
-        phone cmd role add-role-holder --user 0 "android.app.role.$role" "$PKG" >/dev/null 2>&1 || echo "  (could not give him the $role role)"
+        phone cmd role add-role-holder --user 0 "android.app.role.$role" "$PKG" >/dev/null 2>&1 || true
+        if [[ "$(phone cmd role get-role-holders --user 0 "android.app.role.$role" | tr -d '\r')" != "$PKG" ]]; then echo "  (could not give him the $role role)"; fi
     done
     phone cmd notification allow_listener "$PKG/buddy.android.perception.BuddyNotificationListener" || true
     phone cmd notification allow_assistant "$PKG/buddy.android.perception.BuddyNotificationAssistant" || true

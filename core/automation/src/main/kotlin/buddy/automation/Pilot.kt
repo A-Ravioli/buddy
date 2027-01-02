@@ -309,7 +309,7 @@ class Pilot(
 /** The pilot's two hard rules, as code. Neither takes the model's word for it. */
 object Guard {
     private val COMMIT = Regex(
-        """\b(send|post|publish|submit|confirm|pay|buy|order|purchase|check ?out|book|reserve|delete|remove|erase|unsubscribe|subscribe|transfer|accept|agree|sign up|share|call|donate|bid|withdraw|apply|request|continue to payment|cancel (?:order|booking|trip|subscription|plan))\b""",
+        """\b(send|post|publish|submit|confirm|pay|buy|order|purchase|check ?out|book|reserve|delete|remove|erase|unsubscribe|subscribe|transfer|accept|agree|sign up|share|call|donate|bid|withdraw|apply|request|continue to payment|(?<!don.t )allow|grant|while using the app|only this time|install|uninstall|cancel (?:order|booking|trip|subscription|plan))\b""",
         RegexOption.IGNORE_CASE,
     )
 

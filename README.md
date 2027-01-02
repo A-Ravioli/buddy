@@ -143,12 +143,15 @@ reading what is already on the phone.
 
 ### What has and hasn't been tried
 
-The loop that uses apps, the creature and every screen are tested and drawn on a host. He
-installs, starts and draws on stock Android 16 in the emulator. None of it has run on a real
-phone yet, and the app-using loop has not been run against the real model. On the device, check
-first: that apps accept touches on the background display, frame rate with him filling the
-screen, battery, and how long he takes between moves. Apps that mark their windows secure, as
-many banks do, will be black to him, and he will hand those to you.
+He runs on stock Android 16 in the emulator ([try him](#try-him-on-a-virtual-phone)). There he
+has opened real apps, tapped and typed in them on his hidden screen with the real one
+left alone, stopped to ask before a tap that counts, and handed an app over with what he had
+typed still in it. Those moves were scripted: the loop has not been run against the real model.
+
+Nothing has run on a real phone. Check there first: frame rate with him filling the screen,
+battery, how long he takes between moves, and whether text from other apps reaches him, which
+the emulator can't show. Apps that mark their windows secure, as many banks do, will be black
+to him, and he will hand those to you.
 
 <details>
 <summary>Rendering these yourself</summary>
