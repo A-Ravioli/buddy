@@ -143,11 +143,12 @@ reading what is already on the phone.
 
 ### What has and hasn't been tried
 
-The loop that uses apps, the creature and every screen are tested and drawn on a host. None of
-it has run on a phone yet, and the app-using loop has not been run against the real model. On
-the device, check first: that apps accept touches on the background display, frame rate with him
-filling the screen, battery, and how long he takes between moves. Apps that mark their windows
-secure, as many banks do, will be black to him, and he will hand those to you.
+The loop that uses apps, the creature and every screen are tested and drawn on a host. He
+installs, starts and draws on stock Android 16 in the emulator. None of it has run on a real
+phone yet, and the app-using loop has not been run against the real model. On the device, check
+first: that apps accept touches on the background display, frame rate with him filling the
+screen, battery, and how long he takes between moves. Apps that mark their windows secure, as
+many banks do, will be black to him, and he will hand those to you.
 
 <details>
 <summary>Rendering these yourself</summary>
@@ -209,6 +210,7 @@ The plan lives in `docs/`; Phase 0 code is under way. Read the plan in order:
 | `core/android` | The buddy system app, including the surface (the chat, the creature, onboarding). Built by Soong inside the GrapheneOS tree. |
 | `core/android-verify` | Compiles the system app on the host against the full framework jar and the Compose API, and runs its JVM-testable parts, so CI catches errors in it without the platform tree. |
 | `core/android-shots` | Draws the app's screens on the host from the same sources, which is where the images above come from. Opt-in with `-Pshots`. |
+| `core/android-app` | The same app as an installable APK, for the Android emulator. Opt-in with `-Papp`; `platform/emulator/run.sh` drives it. |
 | `platform/` | Product config, overlays, permissions, SELinux, patch specs, build scripts. |
 | `Android.bp` | Soong modules for the app and its config, read when this repo is `vendor/buddy`. |
 
@@ -219,6 +221,17 @@ Run the JVM tests, and the compile check for the system app, anywhere with a JDK
 ```
 ./gradlew build
 ```
+
+### Try him on a virtual phone
+
+With Android Studio installed, on a Mac or Linux:
+
+```
+platform/emulator/run.sh
+```
+
+It makes a virtual Android 16 phone, builds buddy, installs him and makes him the phone.
+[platform/emulator/README.md](platform/emulator/README.md) says what that does and doesn't show.
 
 ## The one-paragraph version
 
