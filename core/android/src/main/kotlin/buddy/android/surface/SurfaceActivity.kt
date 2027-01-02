@@ -91,6 +91,13 @@ class SurfaceActivity : ComponentActivity() {
     private val returns = mutableIntStateOf(0)
     private val balance by lazy { Balance(this) { SurfaceStore.life.cue(Cue.PICKED_UP) } }
     private var pausedAt = 0L
+    private var leaving = false
+    private val rescue = Runnable {
+        if (SurfaceStore.life.away) {
+            Bubble.hide()
+            SurfaceStore.life.settle()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -161,18 +168,36 @@ class SurfaceActivity : ComponentActivity() {
         val life = SurfaceStore.life
         life.leave()
         if (prefs.onboarded && getSystemService(PowerManager::class.java)?.isInteractive != false) {
-            Bubble.show(this, life.spot) { if (!resumed.value) life.away = true }
+            goOut()
         }
         super.onPause()
+    }
+
+    /** He jumps out over whatever is next, from where he is standing. */
+    private fun goOut() {
+        val life = SurfaceStore.life
+        leaving = true
+        window.decorView.removeCallbacks(rescue)
+        Bubble.show(this, life.spot) { if (leaving) life.away = true }
+    }
+
+    /**
+     * Opens something from here. He goes first: by the time Android says this window is being
+     * left, the other app's is already over it, and he would be missing until he caught up.
+     */
+    private fun leaveFor(open: () -> Boolean) {
+        goOut()
+        if (!open()) comeBack()
     }
 
     /** Off the other app and back into the home, from wherever on the screen he was. */
     private fun comeBack() {
         val life = SurfaceStore.life
+        leaving = false
         if (Bubble.spot != null && prefs.onboarded && !life.still) {
-            life.comeBack(Bubble::flyTo) { Bubble.hide() }
+            life.comeBack({ landed -> Bubble.flyTo({ life.place }, landed) }) { Bubble.hide() }
             // Should that come to nothing, there must still be one of him, and only one.
-            window.decorView.postDelayed({ if (resumed.value && life.away) { Bubble.hide(); life.settle() } }, TAKEN_BY_MS)
+            window.decorView.postDelayed(rescue, TAKEN_BY_MS)
         } else {
             Bubble.hide()
             life.settle()
@@ -300,12 +325,12 @@ class SurfaceActivity : ComponentActivity() {
                             when (it) {
                                 Essential.CALLS -> screen = Screen.CALLS
                                 Essential.TEXTS -> screen = Screen.TEXTS
-                                Essential.CAMERA -> CorePhone.camera(this@SurfaceActivity)
-                                Essential.SETTINGS -> CorePhone.settings(this@SurfaceActivity)
+                                Essential.CAMERA -> leaveFor { CorePhone.camera(this@SurfaceActivity) }
+                                Essential.SETTINGS -> leaveFor { CorePhone.settings(this@SurfaceActivity) }
                                 Essential.DONE -> screen = Screen.TIMELINE
                             }
                         },
-                        onOpen = { Apps.open(this@SurfaceActivity, it) },
+                        onOpen = { leaveFor { Apps.open(this@SurfaceActivity, it) } },
                     )
                 }
                 Screen.CALLS -> {

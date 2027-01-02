@@ -254,6 +254,11 @@ private fun StageCreature(
     var clock by remember { mutableLongStateOf(0L) }
     val touching = remember { BooleanArray(1) }
 
+    fun place(): Spot {
+        val at = registry.home ?: currentBounds
+        return Spot(at.centerX + registry.originX, at.centerY + registry.originY, with(density) { currentTarget.toPx() })
+    }
+
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
         var last = -1L
@@ -262,12 +267,8 @@ private fun StageCreature(
             // Back from over another app: he jumps to his place from out there, and is here once he is in it.
             life.returning?.let { r ->
                 life.returning = null
-                val at = registry.home
-                val to = Spot(
-                    (at?.centerX ?: currentBounds.centerX) + registry.originX, (at?.centerY ?: currentBounds.centerY) + registry.originY,
-                    with(density) { currentTarget.toPx() },
-                )
-                r.fly(to) { life.landing = to to r.taken }
+                life.place = place()
+                r.fly { down -> life.landing = down to r.taken }
             }
             life.landing?.let { (at, taken) ->
                 life.landing = null
@@ -306,6 +307,7 @@ private fun StageCreature(
                 }
                 val animated = animator.step(dt.toFloat())
                 frame = f
+                life.place = place()
                 life.spot = Spot(f.x + registry.originX, f.y + registry.originY, sizing.value)
                 life.perched = if (f.behaviour == Behaviour.PERCH) currentFocus else null
                 life.landings = f.landings

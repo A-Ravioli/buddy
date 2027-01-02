@@ -4,6 +4,8 @@
          flashes; SurfaceActivity.wear() then follows the chosen look, bars included. -->
     <style name="Theme.Buddy.Surface" parent="android:Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/surface_ground</item>
+        <item name="android:windowSplashScreenBackground">@color/surface_ground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/nothing</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>

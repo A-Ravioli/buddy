@@ -89,7 +89,7 @@ object Bubble {
             wm.addView(v, v.params)
             view = v
             if (flies) {
-                val f = Flight(over, from!!, v.spot, v.screen, v.skin, v.eyes, out) { land(wm, it) }
+                val f = Flight(over, from!!, v.spot, v.screen, v.skin, v.eyes, out, { null }) { land(wm, it) }
                 wm.addView(f, f.params)
                 flight = f
             } else {
@@ -110,24 +110,25 @@ object Bubble {
         v.postOnAnimation { v.postOnAnimation { if (flight === f) { flight = null; runCatching { wm.removeView(f) } } } }
     }
 
-    /** Back into the home, whose place for him is [to]. He stays drawn there until [hide]. */
-    fun flyTo(to: Spot, landed: () -> Unit) {
+    /** Back into the home, to wherever [place] says his is by the time he gets there. He stays drawn there until [hide]. */
+    fun flyTo(place: () -> Spot?, landed: (Spot) -> Unit) {
         val small = view
         val from = spot
-        if (small == null || from == null) return landed()
+        val to = place() ?: from ?: return
+        if (small == null || from == null) return landed(to)
         try {
             val wm = small.context.getSystemService(WindowManager::class.java)
             val before = flight
             val f = Flight(small.context, from, to, small.screen, small.skin, small.eyes, {
                 small.alpha = 0f
                 before?.let { runCatching { wm.removeView(it) } }
-            }) { if (flight === it) landed() }
+            }, place) { if (flight === it) landed(it.spot) }
             wm.addView(f, f.params)
             flight = f
             goingBack = true
         } catch (t: Throwable) {
             Log.w(BuddyApp.TAG, "could not jump back", t)
-            landed()
+            landed(to)
         }
     }
 
@@ -165,7 +166,7 @@ private fun overlay(width: Int, height: Int, flags: Int) = WindowManager.LayoutP
 private class Flight(
     context: Context, from: Spot, to: Spot, screen: BrainRect,
     private val skin: Skin, private val eyes: Int,
-    private var out: (() -> Unit)?, private val landed: (Flight) -> Unit,
+    private var out: (() -> Unit)?, private val place: () -> Spot?, private val landed: (Flight) -> Unit,
 ) : View(context) {
     private val crossing = Crossing(from, to, screen)
     private val painter = FacePainter()
@@ -181,6 +182,7 @@ private class Flight(
 
     override fun onDraw(canvas: Canvas) {
         val now = SystemClock.uptimeMillis()
+        if (!finished) place()?.let { crossing.to = it }
         if (!finished) crossing.step(if (last == 0L) 0f else (now - last).toFloat())
         last = now
         val s = crossing.spot

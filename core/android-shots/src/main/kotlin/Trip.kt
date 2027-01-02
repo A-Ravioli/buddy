@@ -44,7 +44,8 @@ fun trip(ctx: Context, palette: Palette, quiet: SurfaceState, app: TablesApp): L
     val size = mutableStateOf(CREATURE_HOME_SIZE)
     val edge = Spot(W - 6f - 32f, H * 0.62f + 32f, 64f)
     val screen = Rect(0f, 0f, W.toFloat(), H.toFloat())
-    var land: () -> Unit = {}
+    var land: (Spot) -> Unit = {}
+    var back = false
     fun goTo(toPhone: Boolean) {
         phone.value = toPhone
         size.value = if (toPhone) CREATURE_SEAT_SIZE else CREATURE_HOME_SIZE
@@ -62,11 +63,12 @@ fun trip(ctx: Context, palette: Palette, quiet: SurfaceState, app: TablesApp): L
                 LaunchedEffect(c) {
                     var last = -1L
                     while (c != null && !c.done) withFrameMillis { now ->
+                        if (back) life.place?.let { c.to = it }
                         c.step(if (last < 0L) 0f else (now - last).toFloat())
                         last = now
                         over.value = c.spot
                     }
-                    land()
+                    if (c != null) land(c.spot)
                     land = {}
                 }
                 Box(Modifier.offset((s.x - s.size / 2f).dp, (s.y - s.size / 2f).dp)) {
@@ -95,7 +97,7 @@ fun trip(ctx: Context, palette: Palette, quiet: SurfaceState, app: TablesApp): L
         tap(edge.x, edge.y)
         goTo(false)
         inApp.value = false
-        life.comeBack({ to, landed -> land = landed; crossing.value = Crossing(edge, to, screen) }) { over.value = null }
+        life.comeBack({ landed -> land = landed; back = true; crossing.value = Crossing(edge, life.place ?: edge, screen) }) { over.value = null }
         frames += s.clocked.record(2_300L)
         frames
     }

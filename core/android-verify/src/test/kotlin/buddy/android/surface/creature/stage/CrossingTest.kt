@@ -30,4 +30,20 @@ class CrossingTest {
             assertTrue(ms in 400f..1_500f, "took $ms ms at $frameMs")
         }
     }
+
+    @Test
+    fun `if his place moves while he is on his way, that is where he goes, without stopping off`() {
+        val seat = Spot(1000f, 140f, 137f)
+        for (changedAt in listOf(0f, 60f, 400f)) {
+            val c = Crossing(edge, seat, screen)
+            var ms = 0f
+            while (!c.done && ms < 2_400f) {
+                if (ms >= changedAt) c.to = home
+                c.step(16f)
+                ms += 16f
+            }
+            assertEquals(home, c.spot)
+            assertTrue(ms < 1_700f, "took $ms ms, changed at $changedAt")
+        }
+    }
 }

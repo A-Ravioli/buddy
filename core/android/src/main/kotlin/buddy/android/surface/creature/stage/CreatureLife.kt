@@ -21,6 +21,10 @@ class CreatureLife {
     var spot: Spot? = null
         internal set
 
+    /** Where his place on the screen is, whether or not he is in it, in the same pixels. */
+    var place: Spot? = null
+        internal set
+
     /** He is over another app, so the stage leaves his place empty. */
     var away by mutableStateOf(false)
 
@@ -46,18 +50,19 @@ class CreatureLife {
 
     internal fun nextCue(): Cue? = cues.poll()
 
-    internal class Return(val fly: (to: Spot, landed: () -> Unit) -> Unit, val taken: () -> Unit)
+    internal class Return(val fly: (landed: (Spot) -> Unit) -> Unit, val taken: () -> Unit)
 
     internal var returning: Return? = null
     internal var landing: Pair<Spot, () -> Unit>? = null
 
     /**
      * He is coming back from over another app. He makes the jump out there, on top of everything,
-     * because the app he was on is still closing over the home underneath: the stage says where his
-     * place is by calling [fly], leaves it empty until he has landed in it, then draws him itself
-     * and calls [taken].
+     * because the app he was on is still closing over the home underneath: the stage calls [fly]
+     * once it knows his [place], leaves it empty until he has landed in it, then draws him itself
+     * and calls [taken]. The screen may be changing as he comes, so whoever has him goes by where
+     * [place] is now, and says where he came down.
      */
-    fun comeBack(fly: (to: Spot, landed: () -> Unit) -> Unit, taken: () -> Unit) {
+    fun comeBack(fly: (landed: (Spot) -> Unit) -> Unit, taken: () -> Unit) {
         away = true
         returning = Return(fly, taken)
     }
