@@ -85,6 +85,8 @@ class FacePainter : RigCanvas {
 
     override fun scale(sx: Float, sy: Float, px: Float, py: Float) = c.scale(sx, sy, px, py)
 
+    override fun translate(x: Float, y: Float) = c.translate(x, y)
+
     override fun fillEllipse(cx: Float, cy: Float, rx: Float, ry: Float, ink: Ink, alpha: Float) {
         rect.set(cx - rx, cy - ry, cx + rx, cy + ry)
         c.drawOval(rect, paintFor(ink, alpha, Paint.Style.FILL))

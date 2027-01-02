@@ -27,6 +27,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.pointerInput
@@ -91,6 +92,8 @@ val LocalCreatureRegistry = staticCompositionLocalOf<CreatureRegistry?> { null }
  * @param onHoldStart / [onHoldEnd] a long press on the creature, i.e. hold to talk.
  * @param showCreature false keeps the registry (so tagging works) but hides the creature,
  *   for screens that choreograph their own buddy (onboarding).
+ * @param senses what he feels from the phone, read every frame.
+ * @param onTap he was tapped, as well as whatever he does about it.
  */
 @Composable
 fun CreatureStage(
@@ -103,6 +106,8 @@ fun CreatureStage(
     showCreature: Boolean = true,
     size: Dp = CREATURE_SIZE,
     script: StageScript? = null,
+    senses: () -> Senses = { Senses.NONE },
+    onTap: () -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
     val registry = remember { CreatureRegistry() }
@@ -113,6 +118,14 @@ fun CreatureStage(
             val o = it.positionInRoot()
             registry.originX = o.x
             registry.originY = o.y
+        }.pointerInput(registry) {
+            // Watches every touch on its way to what it is for, and takes none of them.
+            awaitPointerEventScope {
+                while (true) {
+                    val down = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed }?.position
+                    registry.finger = down?.let { BrainRect(it.x + registry.originX, it.y + registry.originY, it.x + registry.originX, it.y + registry.originY) }
+                }
+            }
         },
     ) {
         CompositionLocalProvider(LocalCreatureRegistry provides registry) { content() }
@@ -127,7 +140,7 @@ fun CreatureStage(
 
         val b = bounds
         if (showCreature && b != null && b.width > 0f && b.height > 0f) {
-            StageCreature(registry, b, mood, active, focusAnchorId, onHoldStart, onHoldEnd, size, script)
+            StageCreature(registry, b, mood, active, focusAnchorId, onHoldStart, onHoldEnd, size, script, senses, onTap)
         }
     }
 }
@@ -143,6 +156,8 @@ private fun StageCreature(
     onHoldEnd: () -> Unit,
     targetSize: Dp,
     script: StageScript?,
+    senses: () -> Senses,
+    onTap: () -> Unit,
 ) {
     val context = LocalContext.current
     // Big at home, small when there is something else on the screen; the brain is told as it changes.
@@ -173,7 +188,7 @@ private fun StageCreature(
         composerAnchor = registry.composer,
         reducedMotion = currentReduced,
         home = registry.home,
-        attention = registry.attention,
+        attention = registry.fingerHere ?: registry.attention,
     )
 
     val brain = remember {
@@ -188,6 +203,9 @@ private fun StageCreature(
     val startExpression = remember { brain.tick(0f).expression }
     val animator = remember { PoseAnimator(startExpression.pose) }
     val spinner = remember { Spinner() }
+    val soft = remember { SoftBody() }
+    val sense by rememberUpdatedState(senses)
+    val tapped by rememberUpdatedState(onTap)
     val blinker = remember { Blinker(script?.seed ?: System.nanoTime()) }
     var frame by remember { mutableStateOf(brain.tick(0f)) }
     var pose by remember { mutableStateOf(startExpression.pose) }
@@ -224,9 +242,10 @@ private fun StageCreature(
                     pose = stagePose(animated, f, 0L, 0f)
                 } else {
                     val spin = spinner.step(dt.toFloat(), on = shown == Expression.WORKING)
-                    pose = stagePose(animated, f, clock, blinker.lid(clock), spin)
+                    soft.step(dt.toFloat(), registry.fingerHere.takeIf { f.behaviour !in THROWN }, f.x, f.y, radius)
+                    pose = stagePose(animated, f, clock, blinker.lid(clock), spin, soft, sense())
                 }
-                f.isMoving || !animator.settled || spinner.turning || shown == Expression.WORKING || touching[0] || blinker.blinking(clock) || shown == Expression.LISTENING
+                f.isMoving || !animator.settled || spinner.turning || soft.moving || f.behaviour == Behaviour.HOME || touching[0] || blinker.blinking(clock) || shown == Expression.LISTENING
             }
             // Nothing visible changing: breathe at ~10 fps, but wake in time for the next blink.
             if (!busy && script == null) delay(minOf(IDLE_FRAME_MS, blinker.untilNext(clock).coerceAtLeast(1L)))
@@ -251,6 +270,7 @@ private fun StageCreature(
                     touching = touching,
                     onHoldStart = { holdStart() },
                     onHoldEnd = { holdEnd() },
+                    onTap = { tapped() },
                 )
             },
     ) {
@@ -272,6 +292,7 @@ private suspend fun PointerInputScope.creatureGestures(
     touching: BooleanArray,
     onHoldStart: () -> Unit,
     onHoldEnd: () -> Unit,
+    onTap: () -> Unit,
 ) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)
     down.consume()
@@ -324,6 +345,7 @@ private suspend fun PointerInputScope.creatureGestures(
             ended == true -> {
                 brain.touch(Touch.Tap(start.x, start.y))
                 brain.touch(Touch.Up(0f, 0f))
+                onTap()
             }
             else -> {
                 // Held still past the long-press timeout: hold to talk.
@@ -410,6 +432,11 @@ private val MOVING = setOf(Behaviour.WANDER, Behaviour.GO_TO, Behaviour.HELD, Be
 
 /** His size out on a screen with things on it, and at home in the middle of an empty one. */
 val CREATURE_SIZE = 76.dp
-val CREATURE_HOME_SIZE = 208.dp
+val CREATURE_HOME_SIZE = 300.dp
+/** Sitting on the thing he is asking about, and inside an app he is using. */
+val CREATURE_ASKING_SIZE = 128.dp
+val CREATURE_CURSOR_SIZE = 50.dp
+/** Somebody else is moving him. */
+private val THROWN = setOf(Behaviour.HELD, Behaviour.TOSSED)
 private const val IDLE_FRAME_MS = 100L
 

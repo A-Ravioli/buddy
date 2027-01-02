@@ -4,29 +4,29 @@ import android.content.Context
 import android.util.Log
 import buddy.actuation.Actions
 import buddy.android.BuddyApp
+import buddy.android.automation.PhoneUse
+import buddy.android.automation.Using
 import buddy.android.cognition.Brain
 import buddy.android.cognition.Wakes
 import buddy.android.device.Apps
 import buddy.android.ledger.LedgerHolder
 import buddy.android.surface.creature.Mood
-import buddy.android.surface.home.BuddySays
 import buddy.android.surface.home.ChatItem
-import buddy.android.surface.home.ComingUp
+import buddy.android.surface.home.Exchange
 import buddy.android.surface.home.Decision
 import buddy.android.surface.home.HandOver
-import buddy.android.surface.home.Handled
-import buddy.android.surface.home.HandledRow
 import buddy.android.surface.home.Hold
 import buddy.android.surface.home.SuggestedReply
 import buddy.android.surface.home.SurfaceState
 import buddy.android.surface.home.TimelineEntry
-import buddy.android.surface.home.UserSays
 import buddy.android.surface.home.Affordance
 import buddy.android.surface.lockscreen.LockFace
 import buddy.android.surface.theme.SurfaceDomain
 import buddy.android.voice.CommandHandler
 import buddy.cognition.Planned
 import buddy.cognition.TriageRecorder
+import buddy.automation.Pilot
+import buddy.automation.PilotStatus
 import buddy.ledger.Event
 import buddy.ledger.EventId
 import buddy.ledger.EventKind
@@ -41,6 +41,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -75,6 +76,10 @@ object SurfaceStore {
     /** Set by [CommandHandler]; the surface opens it and clears it. */
     val asked = MutableStateFlow<Ask?>(null)
 
+    /** How loud the person is while he listens, 0 to 1. He moves with it. */
+    @Volatile
+    var voice: Float = 0f
+
     fun ask(a: Ask) {
         asked.value = a
     }
@@ -84,7 +89,8 @@ object SurfaceStore {
 
     @Volatile
     private var lastPlanned: Planned? = null
-    private val exchanges = ArrayList<ChatItem>()
+    @Volatile
+    private var exchange: Exchange? = null
     private val dismissed = HashSet<String>()
     private var forced: Mood? = null
     private var settle: java.util.concurrent.Future<*>? = null
@@ -104,13 +110,18 @@ object SurfaceStore {
 
     fun init(context: Context) {
         app = context.applicationContext
+        PhoneUse.onChange = ::onUsing
+        PhoneUse.onEnd = { ok, say ->
+            exchange = Exchange(exchange?.said.orEmpty(), say)
+            if (ok) flashDone(after = 0)
+        }
         LedgerHolder.whenAvailable { refresh() }
     }
 
     /** The scheduler ran a cycle. The BRIEF event keeps only counts, so the plan lives here. */
     fun onPlanned(p: Planned) {
         lastPlanned = p
-        exchanges.clear()
+        exchange = null
         refresh()
     }
 
@@ -151,8 +162,15 @@ object SurfaceStore {
     fun say(text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
-        exchanges.add(UserSays("u-${System.currentTimeMillis()}", t))
-        _state.value = _state.value.copy(items = base(_state.value.items) + exchanges)
+        // In the middle of using an app, it is about that.
+        if (PhoneUse.busy) {
+            settle?.cancel(true)
+            forced = null
+            settleMood()
+            PhoneUse.hear(t)?.let { talk(t, it) }
+            return
+        }
+        talk(t, null)
         forced = Mood.WORKING
         _mood.value = Mood.WORKING
         io.execute {
@@ -162,10 +180,24 @@ object SurfaceStore {
                 Log.e(BuddyApp.TAG, "command failed", e)
                 "Something went wrong with that."
             }
-            exchanges.add(BuddySays("b-${System.currentTimeMillis()}", reply))
+            talk(t, reply)
             _state.value = build()
-            flashDone(after = 0)
+            if (PhoneUse.busy) { forced = null; settleMood() } else flashDone(after = 0)
         }
+    }
+
+    private fun talk(said: String, reply: String?) {
+        exchange = Exchange(said, reply)
+        _state.value = _state.value.copy(exchange = exchange)
+    }
+
+    /** He started, moved on, asked something, or finished with the phone. */
+    private fun onUsing(u: Using?) {
+        // Over: how it ended has already been said, and smiled about if it went well.
+        if (u == null) return refresh()
+        settle?.cancel(true)
+        forced = null
+        settleMood()
     }
 
     /**
@@ -180,13 +212,13 @@ object SurfaceStore {
                 when {
                     itemId.startsWith("hold-") -> {
                         val e = ledger.get(itemId.removePrefix("hold-")) ?: return@execute
-                        if (exec != null) { if (accepted) exec.release(e) else exec.veto(e) }
+                        if (exec != null) { if (accepted) offload(e) { exec.release(e) } else exec.veto(e) }
                     }
                     itemId.startsWith("esc-") -> {
                         val e = ledger.get(itemId.removePrefix("esc-")) ?: return@execute
                         val p = exec?.proposalOf(e)
                         if (accepted && exec != null && p != null) {
-                            exec.apply(p, Verdict.Run(listOf("approved_by_user")))
+                            offload(e) { exec.apply(p, Verdict.Run(listOf("approved_by_user"))) }
                         } else {
                             if (p != null) prefill.value = p.payload["text"] ?: ""
                             note(ledger, "dismissed_proposal", e.id, mapOf("proposal_id" to (p?.id ?: "")))
@@ -199,12 +231,7 @@ object SurfaceStore {
                         if (accepted && pkg != null && context != null) {
                             val opened = Apps.open(context, pkg)
                             note(ledger, if (opened) "handed_over" else "hand_over_failed", e.id, mapOf("package" to pkg))
-                            exchanges.add(
-                                BuddySays(
-                                    "b-${System.currentTimeMillis()}",
-                                    if (opened) "Opened ${Apps.labelOf(context, pkg)}. Tell me when it's done." else "I can't open that one.",
-                                ),
-                            )
+                            exchange = Exchange("", if (opened) "It's open. Tell me when you're done." else "I can't open that one.")
                         } else {
                             note(ledger, "dismissed_item", e.id, emptyMap())
                         }
@@ -238,6 +265,11 @@ object SurfaceStore {
         }
     }
 
+    /** Using an app takes minutes; everything else is a moment. Only the first needs a thread of its own. */
+    private fun offload(e: Event, run: () -> Unit) {
+        if (e.structured["action"] == Pilot.DRIVE_APP.name) thread(name = "buddy-pilot", block = run) else run()
+    }
+
     fun undo(entryId: String) {
         io.execute {
             val ledger = LedgerHolder.getOrNull() ?: return@execute
@@ -254,8 +286,6 @@ object SurfaceStore {
     }
 
     // ---- building the view
-
-    private fun base(items: List<ChatItem>): List<ChatItem> = items.filterNot { it.id.startsWith("u-") || it.id.startsWith("b-") }
 
     private fun build(): SurfaceState {
         val ledger = LedgerHolder.getOrNull() ?: return SurfaceState(locked = true)
@@ -274,9 +304,7 @@ object SurfaceStore {
         val decided = recent.filter { it.kind == EventKind.MEMORY_NOTE && it.ts > since && it.structured["kind"] == "decision" }
             .mapNotNull { it.structured["question"] }.toSet()
 
-        val opening = planned?.brief?.spoken ?: brief?.text
-        items.add(BuddySays("brief", opening ?: "I haven't written a brief yet. Say hey buddy, or wait for the morning one."))
-        planned?.brief?.urgent?.forEachIndexed { i, u -> items.add(BuddySays("urgent-$i", "Urgent: ${u.summary}")) }
+        val urgent = planned?.brief?.urgent?.map { "Urgent: ${it.summary}" }.orEmpty()
         planned?.brief?.decisions?.forEachIndexed { i, d ->
             val id = "dec-$i"
             if (id in dismissed || d.question in decided) return@forEachIndexed
@@ -370,21 +398,6 @@ object SurfaceStore {
                 )
             }
 
-        // What buddy did, as counts, from the plan or from the ledger.
-        val doneLines = planned?.brief?.done.orEmpty()
-        val doneRows = if (doneLines.isNotEmpty()) {
-            doneLines.map { HandledRow(guessDomain(it), "", it) }
-        } else {
-            actions.filter { it.structured["state"] == "done" && it.ts > since }
-                .groupBy { domainOf(it) }
-                .map { (d, es) -> HandledRow(d, label(d), "${es.size} ${if (es.size == 1) "action" else "actions"}") }
-        }
-        if (doneRows.isNotEmpty()) items.add(Handled("handled", "since the last brief", doneRows))
-        planned?.brief?.upcoming?.takeIf { it.isNotEmpty() }?.let { up ->
-            items.add(ComingUp("upcoming", up.map { "" to it.summary }))
-        }
-        items.addAll(exchanges)
-
         val dayStart = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val handledToday = actions.count { it.structured["state"] == "done" && it.ts >= dayStart }
         val timeline = (actions + recent.filter { it.kind == EventKind.CORRECTION })
@@ -392,7 +405,8 @@ object SurfaceStore {
             .take(80)
             .map { e ->
                 val state = e.structured["state"]
-                val undoable = e.kind == EventKind.ACTION && state == "done" && e.id !in superseded && ledger.corrections(e.id).isEmpty()
+                // What he did inside an app is done in that app; there is nothing here to undo it with.
+                val undoable = e.kind == EventKind.ACTION && state == "done" && e.structured["action"] != Pilot.DRIVE_APP.name && e.id !in superseded && ledger.corrections(e.id).isEmpty()
                 TimelineEntry(
                     e.id, fmt.format(Date(e.ts)), domainOf(e), describe(e), e.text ?: reasons(e),
                     when {
@@ -406,9 +420,10 @@ object SurfaceStore {
         return SurfaceState(
             items = items,
             timeline = timeline,
-            status = if (brief != null) "brief ${fmt.format(Date(brief.ts))}" else "no brief yet",
+            brief = (urgent + listOfNotNull(planned?.brief?.spoken ?: brief?.text)).joinToString(" "),
+            exchange = exchange,
             handledToday = handledToday,
-            nextUp = planned?.brief?.upcoming?.firstOrNull()?.summary ?: "",
+            upcoming = planned?.brief?.upcoming?.map { it.summary }.orEmpty(),
         )
     }
 
@@ -452,6 +467,7 @@ object SurfaceStore {
             Actions.RESPOND_INVITE.name -> "Answered an invite"
             Actions.CREATE_EVENT.name -> "Added to the calendar"
             Actions.SNOOZE.name -> "Snoozed"
+            Pilot.DRIVE_APP.name -> s["p_goal"]?.replaceFirstChar { it.uppercase() } ?: "Used an app"
             else -> (s["action"] ?: "did something").replace('_', ' ').replaceFirstChar { it.uppercase() }
         }
         val to = s["target"]?.let { " to $it" } ?: ""
@@ -460,7 +476,8 @@ object SurfaceStore {
             "held" -> "Holding: "
             "vetoed" -> "Stopped: "
             "escalated" -> "Asked you: "
-            "failed", "unverified" -> "Couldn't: "
+            // Stopping him is not him failing.
+            "failed", "unverified" -> if (s["detail"]?.startsWith("stopped") == true) "You stopped: " else "Couldn't: "
             "undone" -> "Undone: "
             "undo_failed" -> "Couldn't undo: "
             "denied" -> "Refused: "
@@ -505,22 +522,18 @@ object SurfaceStore {
         }
     }
 
-    private fun label(d: SurfaceDomain) = when (d) {
-        SurfaceDomain.CALENDAR -> "Calendar"
-        SurfaceDomain.MESSAGES -> "Messages"
-        SurfaceDomain.EMAIL -> "Email"
-        SurfaceDomain.MONEY -> "Money"
-        SurfaceDomain.DELIVERIES -> "Deliveries"
-        SurfaceDomain.CALLS -> "Calls"
-        SurfaceDomain.EMERGENCY -> "Urgent"
-        SurfaceDomain.HEARD -> "Other"
-    }
-
     // ---- the creature's mood
 
     private fun settleMood() {
-        val waiting = _state.value.needsYou > 0
-        if (forced == null) _mood.value = if (waiting) Mood.NEEDS_YOU else Mood.RESTING
+        val waiting = _state.value.items.isNotEmpty()
+        val using = PhoneUse.using.value?.now?.status
+        if (forced == null) {
+            _mood.value = when {
+                using == PilotStatus.ACTING -> Mood.WORKING
+                using == PilotStatus.ASKING || waiting && using == null -> Mood.NEEDS_YOU
+                else -> Mood.RESTING
+            }
+        }
         publishLockFace(waiting)
     }
 

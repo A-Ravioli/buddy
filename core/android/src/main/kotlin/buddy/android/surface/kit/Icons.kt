@@ -32,6 +32,13 @@ enum class Icon(val path: String, val filled: Boolean = false, val turn: Float =
     UNDO("M8.5 5.5L4.5 9.5l4 4M4.5 9.5H14.5a4.5 4.5 0 0 1 0 9H10.5"),
     PENCIL("M5 19l.9-3.7L15.8 5.4l2.8 2.8L8.7 18.1Z"),
     OPEN("M7.5 16.5l9-9M9.5 7.5h7v7"),
+    APPS("M4.5 4.5h5.5v5.5h-5.5ZM14 4.5h5.5v5.5H14ZM4.5 14h5.5v5.5h-5.5ZM14 14h5.5v5.5H14Z"),
+    KEYBOARD("M5 6.5h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM7 10.5h.01M10.3 10.5h.01M13.7 10.5h.01M17 10.5h.01M9 14h6"),
+    CAMERA("M4.5 8h3L9 5.5h6L16.5 8h3a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-8A1.5 1.5 0 0 1 4.5 8ZM12 10.2a3.1 3.1 0 1 0 0 6.2a3.1 3.1 0 1 0 0-6.2"),
+    SETTINGS("M4 8h9M17 8h3M15 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4M4 16h3M11 16h9M9 14a2 2 0 1 0 0 4a2 2 0 1 0 0-4"),
+    MESSAGE("M5.5 5h13A2.5 2.5 0 0 1 21 7.5v6.5a2.5 2.5 0 0 1-2.5 2.5H11.5L7 20v-3.5H5.5A2.5 2.5 0 0 1 3 14V7.5A2.5 2.5 0 0 1 5.5 5Z"),
+    SEARCH("M10.5 4.5a6 6 0 1 0 0 12a6 6 0 1 0 0-12M15 15l4.5 4.5"),
+    DELETE("M9 6h10.5a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H9l-6-6ZM12 9.8l4.4 4.4M16.4 9.8L12 14.2"),
     /** A handset lying down; [ANSWER] is the same one picked up. */
     HANG_UP(HANDSET, filled = true),
     ANSWER(HANDSET, filled = true, turn = -135f),

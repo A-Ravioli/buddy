@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -63,6 +62,15 @@ private fun Ask(domain: SurfaceDomain, source: String, title: String, why: Strin
         BasicText(title, style = Type.cardTitle.copy(color = p.text))
         if (why.isNotBlank()) BasicText(why, style = Type.bodyMuted.copy(color = p.muted))
     }
+}
+
+/** The thing he is asking about, whatever kind it is. */
+@Composable
+fun AskingCard(item: ChatItem, onChoose: (Boolean) -> Unit) = when (item) {
+    is Decision -> DecisionCard(item, onChoose)
+    is HandOver -> HandOverCard(item, onChoose)
+    is SuggestedReply -> SuggestedReplyCard(item, onChoose)
+    is Hold -> HoldCard(item, onStop = { onChoose(false) }, onNow = { onChoose(true) })
 }
 
 @Composable
@@ -124,63 +132,6 @@ fun HoldCard(item: Hold, onStop: () -> Unit, onNow: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PillButton(item.stop, primary = false, modifier = Modifier.weight(1f), onClick = onStop)
             PillButton(item.now, primary = false, modifier = Modifier.weight(1f), onClick = onNow)
-        }
-    }
-}
-
-@Composable
-fun RecallCard(item: Recall, onAction: (String) -> Unit) {
-    val p = LocalPalette.current
-    Card {
-        item.lines.forEach { line ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                BasicText(line.text, style = Type.quote.copy(color = p.text))
-                Source(SurfaceDomain.CALLS, line.source)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item.actions.forEach { a -> PillButton(a, primary = false, modifier = Modifier.weight(1f)) { onAction(a) } }
-        }
-    }
-}
-
-@Composable
-fun HandledCard(item: Handled) {
-    val p = LocalPalette.current
-    Card {
-        BasicText("Handled ${item.since}", style = Type.chip.copy(color = p.muted))
-        item.rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                DomainMark(row.domain)
-                Column {
-                    if (row.label.isNotEmpty()) BasicText(row.label, style = Type.chip.copy(color = p.muted))
-                    BasicText(row.text, style = Type.bodyMuted.copy(color = p.text))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ReceiptRow(item: Receipt, onFix: () -> Unit) {
-    val p = LocalPalette.current
-    Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        DomainMark(item.domain)
-        BasicText(item.text, style = Type.body.copy(color = p.text), modifier = Modifier.weight(1f))
-        PillButton(item.fix, primary = false, height = 44.dp, onClick = onFix)
-    }
-}
-
-@Composable
-fun ComingUpCard(item: ComingUp) {
-    val p = LocalPalette.current
-    Card {
-        BasicText("Coming up", style = Type.chip.copy(color = p.muted))
-        item.rows.forEach { (time, what) ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (time.isNotEmpty()) BasicText(time, style = Type.bodyMuted.copy(color = p.muted), modifier = Modifier.width(70.dp))
-                BasicText(what, style = Type.bodyMuted.copy(color = p.text))
-            }
         }
     }
 }

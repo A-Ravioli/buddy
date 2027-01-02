@@ -138,6 +138,8 @@ private class Java2DRig(private val g: Graphics2D) : RigCanvas {
         g.translate(-px.toDouble(), -py.toDouble())
     }
 
+    override fun translate(x: Float, y: Float) = g.translate(x.toDouble(), y.toDouble())
+
     override fun fillEllipse(cx: Float, cy: Float, rx: Float, ry: Float, ink: Ink, alpha: Float) {
         ink(ink, alpha)
         g.fill(Ellipse2D.Float(cx - rx, cy - ry, rx * 2, ry * 2))

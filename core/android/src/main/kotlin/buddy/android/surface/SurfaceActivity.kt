@@ -1,6 +1,8 @@
 package buddy.android.surface
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -16,34 +18,60 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import buddy.android.BuddyApp
+import buddy.android.automation.PhoneUse
+import buddy.android.device.Apps
+import buddy.android.device.CorePhone
+import buddy.android.device.PastCall
+import buddy.android.device.TextLine
+import buddy.android.device.TextThread
 import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.stage.CREATURE_ASKING_SIZE
+import buddy.android.surface.creature.stage.CREATURE_CURSOR_SIZE
 import buddy.android.surface.creature.stage.CREATURE_HOME_SIZE
 import buddy.android.surface.creature.stage.CREATURE_SIZE
 import buddy.android.surface.creature.stage.CreatureStage
+import buddy.android.surface.creature.stage.Senses
+import buddy.android.surface.home.AppTile
+import buddy.android.surface.home.CallsScreen
+import buddy.android.surface.home.ConversationScreen
+import buddy.android.surface.home.Essential
+import buddy.android.surface.home.HomeActions
 import buddy.android.surface.home.HomeScreen
 import buddy.android.surface.home.NetworkScreen
+import buddy.android.surface.home.PhoneScreen
 import buddy.android.surface.home.PlaygroundScreen
+import buddy.android.surface.home.TextsScreen
 import buddy.android.surface.home.TimelineScreen
 import buddy.android.surface.onboarding.Onboarding
+import buddy.android.surface.overlay.Bubble
 import buddy.android.surface.setup.Provisioning
 import buddy.android.surface.theme.BuddyTheme
 import buddy.android.surface.theme.Look
 import buddy.android.surface.theme.Palette
 import buddy.android.surface.theme.Palettes
 import buddy.android.ui.TimelineActivity
+import buddy.automation.PilotStatus
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
- * The home screen of the phone. There is nothing behind it.
+ * The home screen of the phone, which is buddy.
  *
- * First run: buddy wakes up and walks the user through moving in. After that: the chat,
- * with the creature living on a [CreatureStage] over every screen; hold it to talk.
- * Long-press the wordmark for the playground.
+ * First run: he wakes up and walks the user through moving in. After that: him, on a
+ * [CreatureStage] over every screen. Hold him to talk, or the microphone; the phone he stands
+ * in front of is behind the mark at the lower left. Leaving for an app puts a small him over it
+ * ([Bubble]), which is the way back.
  */
 class SurfaceActivity : ComponentActivity() {
     private lateinit var prefs: SurfacePrefs
@@ -51,6 +79,10 @@ class SurfaceActivity : ComponentActivity() {
 
     /** The stage's frame loop runs only while this is true (resumed, on screen). */
     private val resumed = mutableStateOf(false)
+
+    /** Counts the times the home was asked for while it was already open. */
+    private val returns = mutableIntStateOf(0)
+    private val balance by lazy { Balance(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,8 +124,20 @@ class SurfaceActivity : ComponentActivity() {
         window.insetsController?.setSystemBarsAppearance(if (palette.dark) 0 else lightBars, lightBars)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        returns.value++
+    }
+
     override fun onResume() {
         super.onResume()
+        Bubble.hide()
+        balance.start()
+        if (intent?.getBooleanExtra(EXTRA_LISTEN, false) == true) {
+            intent.removeExtra(EXTRA_LISTEN)
+            holdStart()
+        }
         resumed.value = true
         SurfaceStore.onScreen = true
         SurfaceStore.refresh()
@@ -102,6 +146,9 @@ class SurfaceActivity : ComponentActivity() {
     override fun onPause() {
         SurfaceStore.onScreen = false
         resumed.value = false
+        balance.stop()
+        // Somewhere else on the phone: he comes too. Not before he has been introduced.
+        if (prefs.onboarded) Bubble.show(this)
         super.onPause()
     }
 
@@ -111,17 +158,33 @@ class SurfaceActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private enum class Screen { HOME, TIMELINE, PLAYGROUND, NETWORK }
+    private enum class Screen { HOME, PHONE, CALLS, TEXTS, CONVERSATION, TIMELINE, PLAYGROUND, NETWORK }
 
     @Composable
     private fun Surface(look: Look, onLook: (Look) -> Unit) {
         val state by SurfaceStore.state.collectAsState()
         val mood by SurfaceStore.mood.collectAsState()
         val prefill by SurfaceStore.prefill.collectAsState()
+        val using by PhoneUse.using.collectAsState()
         var screen by remember { mutableStateOf(Screen.HOME) }
+        var thread by remember { mutableStateOf<TextThread?>(null) }
+        var nudge by remember { mutableIntStateOf(0) }
         val asked by SurfaceStore.asked.collectAsState()
 
-        BackHandler(enabled = screen != Screen.HOME) { screen = Screen.HOME }
+        // You watch when you choose to, and when he has a question: seeing it is the answer to it.
+        var watching by remember { mutableStateOf(false) }
+        LaunchedEffect(using == null) { if (using == null) watching = false }
+        LaunchedEffect(using?.now?.status) { if (using?.now?.status.let { it == PilotStatus.ASKING || it == PilotStatus.HANDED }) watching = true }
+
+        val back = {
+            screen = when (screen) {
+                Screen.CALLS, Screen.TEXTS, Screen.TIMELINE, Screen.PLAYGROUND -> Screen.PHONE
+                Screen.CONVERSATION -> Screen.TEXTS
+                else -> Screen.HOME
+            }
+        }
+        BackHandler(enabled = screen != Screen.HOME) { back() }
+        BackHandler(enabled = screen == Screen.HOME && watching) { watching = false }
 
         // "wifi", said or typed, is how the network list is reached now that quick
         // settings is gone. The request waits in the store until the surface is up.
@@ -132,50 +195,114 @@ class SurfaceActivity : ComponentActivity() {
             }
             if (asked != null) SurfaceStore.asked.value = null
         }
+        // Brought back from an app by his bubble, or by the home gesture: he is what comes up.
+        val returned by returns
+        LaunchedEffect(returned) { if (returned > 0) screen = Screen.HOME }
 
-        // One creature for every screen, so he keeps his mood across them. He only walks to a
-        // card on home, where the cards are, and only an empty home has room for all of him.
+        // One creature for every screen, so he keeps his mood across them. How big he is says
+        // what he is doing: all of the home, on a card he has brought, or inside an app.
         val home = screen == Screen.HOME
+        val brought = home && using == null && state.asking != null && mood != Mood.LISTENING
         CreatureStage(
             mood = if (state.locked) Mood.ASLEEP else mood,
             active = resumed.value,
-            focusAnchorId = if (home) state.focusAnchorId else null,
+            focusAnchorId = if (brought) state.asking?.id else null,
             onHoldStart = ::holdStart,
             onHoldEnd = ::holdEnd,
-            // The playground has a buddy of its own to poke at: one face at a time.
-            showCreature = screen != Screen.PLAYGROUND,
-            size = if (home && state.quiet) CREATURE_HOME_SIZE else CREATURE_SIZE,
+            // Behind the phone's own screens he is out of the way, and the playground has a
+            // buddy of its own to poke at: one face at a time.
+            showCreature = home || screen == Screen.NETWORK,
+            size = when {
+                !home -> CREATURE_SIZE
+                using != null && watching -> CREATURE_CURSOR_SIZE
+                brought -> CREATURE_ASKING_SIZE
+                else -> CREATURE_HOME_SIZE
+            },
+            senses = { Senses(voice = SurfaceStore.voice, tilt = balance.lean) },
+            onTap = { nudge++ },
         ) {
-            SurfaceScreen(screen, state, mood, prefill, look, onLook) { screen = it }
+            when (screen) {
+                Screen.HOME -> {
+                    val frame by PhoneUse.frame.collectAsState()
+                    val image = remember(frame) { frame?.asImageBitmap() }
+                    val actions = remember {
+                        HomeActions(
+                            onResolve = SurfaceStore::resolve,
+                            onSend = SurfaceStore::say,
+                            onHoldStart = ::holdStart,
+                            onHoldEnd = ::holdEnd,
+                            onPhone = { screen = Screen.PHONE },
+                            onWatch = { watching = it },
+                            onAnswer = PhoneUse::answer,
+                            onStop = PhoneUse::stop,
+                            onTakeOver = PhoneUse::takeOver,
+                            onCarryOn = PhoneUse::carryOn,
+                            onPrefillConsumed = { SurfaceStore.prefill.value = "" },
+                        )
+                    }
+                    HomeScreen(state, mood, using, image, watching, prefill, nudge, actions)
+                }
+                Screen.PHONE -> {
+                    val apps by produceState(emptyList<AppTile>()) { value = withContext(Dispatchers.IO) { tiles() } }
+                    PhoneScreen(
+                        apps, onBack = back,
+                        onEssential = {
+                            when (it) {
+                                Essential.CALLS -> screen = Screen.CALLS
+                                Essential.TEXTS -> screen = Screen.TEXTS
+                                Essential.CAMERA -> CorePhone.camera(this@SurfaceActivity)
+                                Essential.SETTINGS -> CorePhone.settings(this@SurfaceActivity)
+                                Essential.DONE -> screen = Screen.TIMELINE
+                            }
+                        },
+                        onBuddy = { screen = Screen.PLAYGROUND },
+                        onOpen = { Apps.open(this@SurfaceActivity, it) },
+                    )
+                }
+                Screen.CALLS -> {
+                    val recent by produceState(emptyList<PastCall>()) { value = withContext(Dispatchers.IO) { CorePhone.recentCalls(this@SurfaceActivity) } }
+                    CallsScreen(recent, onBack = back) { CorePhone.call(this@SurfaceActivity, it) }
+                }
+                Screen.TEXTS -> {
+                    val threads by produceState(emptyList<TextThread>()) { value = withContext(Dispatchers.IO) { CorePhone.threads(this@SurfaceActivity) } }
+                    TextsScreen(threads, onBack = back) { thread = it; screen = Screen.CONVERSATION }
+                }
+                Screen.CONVERSATION -> thread?.let { t ->
+                    // Re-read every few seconds while it is open: a reply should just appear.
+                    var sent by remember { mutableIntStateOf(0) }
+                    val lines by produceState(emptyList<TextLine>(), t.id, sent) {
+                        while (true) {
+                            value = withContext(Dispatchers.IO) { CorePhone.texts(this@SurfaceActivity, t.id) }
+                            delay(3_000L)
+                        }
+                    }
+                    ConversationScreen(t, lines, onBack = back) { text ->
+                        CorePhone.text(this@SurfaceActivity, t.number, text)
+                        sent++
+                    }
+                }
+                Screen.TIMELINE -> TimelineScreen(state.timeline, state.upcoming, onBack = back, onUndo = SurfaceStore::undo)
+                Screen.NETWORK -> NetworkScreen(onBack = back)
+                Screen.PLAYGROUND -> PlaygroundScreen(
+                    look = look,
+                    onLook = onLook,
+                    onBack = back,
+                    onRawTimeline = { startActivity(Intent(this@SurfaceActivity, TimelineActivity::class.java)) },
+                )
+            }
         }
     }
 
-    @Composable
-    private fun SurfaceScreen(screen: Screen, state: buddy.android.surface.home.SurfaceState, mood: Mood, prefill: String, look: Look, onLook: (Look) -> Unit, go: (Screen) -> Unit) {
-        when (screen) {
-            Screen.HOME -> HomeScreen(
-                state = state,
-                mood = mood,
-                prefill = prefill,
-                onPrefillConsumed = { SurfaceStore.prefill.value = "" },
-                onResolve = SurfaceStore::resolve,
-                onFix = SurfaceStore::undo,
-                onSend = SurfaceStore::say,
-                onTimeline = { go(Screen.TIMELINE) },
-                onPlayground = { go(Screen.PLAYGROUND) },
-                onHoldStart = ::holdStart,
-                onHoldEnd = ::holdEnd,
-            )
-            Screen.TIMELINE -> TimelineScreen(state.timeline, onBack = { go(Screen.HOME) }, onUndo = SurfaceStore::undo)
-            Screen.NETWORK -> NetworkScreen(onBack = { go(Screen.HOME) })
-            Screen.PLAYGROUND -> PlaygroundScreen(
-                look = look,
-                onLook = onLook,
-                onBack = { go(Screen.HOME) },
-                onRawTimeline = { startActivity(Intent(this, TimelineActivity::class.java)) },
-            )
-        }
-    }
+    private fun tiles(): List<AppTile> = Apps.launchable(this).sortedBy { it.label.lowercase() }.map { AppTile(it.packageName, it.label, icon(it.packageName)) }
+
+    private fun icon(packageName: String): ImageBitmap? = runCatching {
+        val drawable = packageManager.getApplicationIcon(packageName)
+        val size = (62 * resources.displayMetrics.density).toInt()
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(Canvas(bitmap))
+        bitmap.asImageBitmap()
+    }.getOrNull()
 
     // ---- hold to talk: the same on-device recogniser and the same command path as the earbuds
 
@@ -201,7 +328,10 @@ class SurfaceActivity : ComponentActivity() {
             override fun onError(error: Int) = SurfaceStore.heardNothing()
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onRmsChanged(rmsdB: Float) {
+                // The recogniser reports about -2 for silence and 10 for a raised voice.
+                SurfaceStore.voice += (((rmsdB + 2f) / 12f).coerceIn(0f, 1f) - SurfaceStore.voice) * 0.5f
+            }
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
             override fun onPartialResults(partialResults: Bundle?) = Unit
@@ -216,5 +346,11 @@ class SurfaceActivity : ComponentActivity() {
 
     private fun stopListening() {
         recognizer?.stopListening()
+        SurfaceStore.voice = 0f
+    }
+
+    companion object {
+        /** Come up already listening: he was held from inside an app. */
+        const val EXTRA_LISTEN = "app.buddy.extra.LISTEN"
     }
 }

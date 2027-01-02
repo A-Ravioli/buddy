@@ -176,8 +176,7 @@ fun WorkingDots(color: Color, modifier: Modifier = Modifier) {
 
 /** What listening looks like: a row of bars rising and falling. */
 @Composable
-fun VoiceBars(active: Boolean, modifier: Modifier = Modifier, bars: Int = 12, height: Dp = 44.dp) {
-    val p = LocalPalette.current
+fun VoiceBars(active: Boolean, modifier: Modifier = Modifier, bars: Int = 12, height: Dp = 44.dp, color: Color = LocalPalette.current.accent) {
     val t by rememberInfiniteTransition(label = "voice")
         .animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "phase")
     Canvas(modifier.height(height).width(height * bars * 0.22f)) {
@@ -186,7 +185,7 @@ fun VoiceBars(active: Boolean, modifier: Modifier = Modifier, bars: Int = 12, he
             // Two waves out of step, so no two bars move together.
             val wave = 0.5f + 0.28f * sin(2 * PI * (t + i * 0.17)).toFloat() + 0.22f * sin(2 * PI * (2 * t + i * 0.31)).toFloat()
             val h = (size.height * if (active) 0.2f + 0.8f * wave else 0.2f).coerceAtLeast(w)
-            drawRoundRect(p.accent, Offset(i * 2 * w, (size.height - h) / 2f), Size(w, h), CornerRadius(w / 2f))
+            drawRoundRect(color, Offset(i * 2 * w, (size.height - h) / 2f), Size(w, h), CornerRadius(w / 2f))
         }
     }
 }

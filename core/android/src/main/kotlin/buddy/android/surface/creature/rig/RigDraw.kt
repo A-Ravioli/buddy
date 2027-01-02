@@ -23,6 +23,7 @@ interface RigCanvas {
     fun restore()
     fun rotate(degrees: Float, px: Float, py: Float)
     fun scale(sx: Float, sy: Float, px: Float, py: Float)
+    fun translate(x: Float, y: Float)
 
     fun fillEllipse(cx: Float, cy: Float, rx: Float, ry: Float, ink: Ink, alpha: Float)
 
@@ -35,7 +36,7 @@ interface RigCanvas {
     /** Round caps and joins. */
     fun strokePath(width: Float, ink: Ink, alpha: Float)
 
-    /** Halftone cells across the face at the size being drawn: see [Dither.cells]. */
+    /** Halftone cells across the skin's image at the size being drawn: see [Dither.cells]. */
     val cells: Int
 
     /**
@@ -71,23 +72,25 @@ object RigDraw {
 
     /** The body alone, in its skin. */
     fun body(c: RigCanvas, b: BodyPlace) {
-        val k = c.cells / RigLayout.UNITS
+        val k = c.cells / Dither.SPAN
+        val edge = (Dither.SPAN - RigLayout.UNITS) / 2f
         c.save()
+        c.translate(-edge, -edge)
         c.scale(1f / k, 1f / k, 0f, 0f)
-        outline(c, b, k)
+        outline(c, b, k, edge)
         c.fillBody(Dither.step(b.spin))
         c.restore()
     }
 
-    /** Traces the silhouette into the current path, scaled by [k]: a curve through the midpoints of its samples. */
-    fun outline(c: RigCanvas, b: BodyPlace, k: Float = 1f) {
+    /** Traces the silhouette into the current path, moved by [shift] then scaled by [k]: a curve through the midpoints of its samples. */
+    fun outline(c: RigCanvas, b: BodyPlace, k: Float = 1f, shift: Float = 0f) {
         var x0 = 0f
         var y0 = 0f
-        b.outline(0) { x, y -> x0 = x * k; y0 = y * k }
+        b.outline(0) { x, y -> x0 = (x + shift) * k; y0 = (y + shift) * k }
         for (i in 1..Shapes.N + 1) {
             b.outline(i) { px, py ->
-                val x = px * k
-                val y = py * k
+                val x = (px + shift) * k
+                val y = (py + shift) * k
                 val mx = (x0 + x) / 2f
                 val my = (y0 + y) / 2f
                 if (i == 1) c.moveTo(mx, my) else c.quadTo(x0, y0, mx, my)

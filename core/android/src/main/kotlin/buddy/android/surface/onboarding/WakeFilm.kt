@@ -12,12 +12,12 @@ import buddy.android.surface.creature.rig.pose
 /**
  * The first few seconds of the phone, as a function of time: a black rounded square melts
  * into a scalloped blob, fills with colour dot by dot, opens two eyes, looks about, meets the
- * others, takes his place in the name, and comes back to the middle to say hi.
+ * others, and turns to you.
  *
  * Pure, so the sequence is the same on every run and can be tested; [WakeScreen] draws it.
  */
 object WakeFilm {
-    const val DURATION_MS = 9_400f
+    const val DURATION_MS = 6_700f
 
     /**
      * One moment of it.
@@ -25,8 +25,6 @@ object WakeFilm {
      * @param skin how much of his colour has arrived, 0..1.
      * @param appear his scale as the square pops in, 0..1.
      * @param family how far out the companions are, 0 (none) to 1 (all standing round him).
-     * @param name how far he is into his place in the wordmark, 0 (centre) to 1.
-     * @param words how visible the rest of the name is, and [tagline] the line under it.
      */
     data class Frame(
         val pose: Pose,
@@ -34,9 +32,6 @@ object WakeFilm {
         val appear: Float,
         val eyes: Float,
         val family: Float,
-        val name: Float,
-        val words: Float,
-        val tagline: Float,
     )
 
     fun at(ms: Float): Frame {
@@ -56,8 +51,8 @@ object WakeFilm {
             gazeY = lerp(gazeY, y, t)
         }
         val squash = pulse(part(1_000f, 1_500f)) * 0.06f
-        // Pleased to be introduced: his eyes smile while the name is up.
-        val pleased = swell(6_300f, 8_100f, 260f)
+        // Pleased to meet you.
+        val pleased = swell(5_500f, 6_250f, 240f)
         val open2 = base.copy(
             body = base.body.copy(
                 shapes = ShapeMix.lerp(Boot.SHUT.body.shapes, Boot.AWAKE.body.shapes, melt),
@@ -76,9 +71,6 @@ object WakeFilm {
             appear = Easing.outCubic(part(0f, 380f)),
             eyes = part(1_900f, 2_050f),
             family = swell(3_500f, 5_050f, 520f),
-            name = swell(5_250f, 8_350f, 800f),
-            words = part(5_650f, 6_050f) * (1f - part(8_250f, 8_450f)),
-            tagline = part(6_300f, 6_700f) * (1f - part(8_250f, 8_450f)),
         )
     }
 
@@ -96,5 +88,5 @@ object WakeFilm {
         Triple(4_500f, 0.8f, 0.4f),
         Triple(5_000f, 0f, 0f),
     )
-    private val BLINKS = listOf(2_960f, 4_960f, 8_900f)
+    private val BLINKS = listOf(2_960f, 4_960f)
 }

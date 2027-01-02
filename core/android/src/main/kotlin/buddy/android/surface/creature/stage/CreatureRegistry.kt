@@ -27,6 +27,11 @@ class CreatureRegistry {
     var originX: Float = 0f
     var originY: Float = 0f
 
+    /** Where a finger is on the screen, in root coordinates, or null. He follows it with his eyes. */
+    var finger: Rect? = null
+
+    val fingerHere: Rect? get() = finger?.let(::local)
+
     /** Bumped on every change, so a reader can skip rebuilding when nothing moved. */
     var version: Long = 0L
         private set

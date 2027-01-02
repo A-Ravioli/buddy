@@ -6,6 +6,7 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** An axis-aligned box in face units. */
 data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -46,7 +47,16 @@ data class BodyPlace(
     val rotation: Float,
     val shapes: ShapeMix<BodyShape>,
     val spin: Float,
+    val wobble: Float = 0f,
+    val phase: Float = 0f,
+    val pullX: Float = 0f,
+    val pullY: Float = 0f,
+    val dentX: Float = 0f,
+    val dentY: Float = 0f,
 ) {
+    private val pull = sqrt(pullX * pullX + pullY * pullY)
+    private val dent = sqrt(dentX * dentX + dentY * dentY)
+    private val soft = wobble != 0f || pull > 1e-4f || dent > 1e-4f
     private val spinCos = cos(rad(spin))
     private val spinSin = sin(rad(spin))
     private val leanCos = cos(rad(rotation))
@@ -55,9 +65,31 @@ data class BodyPlace(
     /** Outline point [i] of [Shapes.N], handed to [at] in face units. */
     inline fun outline(i: Int, at: (x: Float, y: Float) -> Unit) {
         val k = i % Shapes.N
-        val r = Shapes.radius(shapes, k)
+        val r = Shapes.radius(shapes, k) * give(k)
         at(pointX(k, r), pointY(k, r))
     }
+
+    /** How far out the soft body is at sample [i]: a slow ripple, and a swell towards what pulls it. */
+    @PublishedApi internal fun give(i: Int): Float {
+        if (!soft) return 1f
+        val x = Shapes.COS[i] * spinCos - Shapes.SIN[i] * spinSin
+        val y = Shapes.COS[i] * spinSin + Shapes.SIN[i] * spinCos
+        var g = 1f
+        if (wobble != 0f) {
+            // Harmonics built from the direction itself, so the ripple stays put while he spins.
+            val x2 = x * x - y * y
+            val y2 = 2f * x * y
+            val x3 = x2 * x - y2 * y
+            val y3 = x2 * y + y2 * x
+            g += wobble * (x2 * sin(phase * 1.1f) + y2 * sin(phase * 0.83f + 1f) + 0.7f * (x3 * sin(phase * 1.47f + 2f) + y3 * sin(phase * 1.9f)))
+        }
+        // Out on one side is a little in on the other: he has only so much of himself.
+        if (pull > 1e-4f) g += pull * lobe((x * pullX + y * pullY) / pull)
+        if (dent > 1e-4f) g -= dent * lobe((x * dentX + y * dentY) / dent)
+        return g
+    }
+
+    private fun lobe(along: Float): Float = if (along > 0f) along * along * along else -0.3f * along * along
 
     @PublishedApi internal fun pointX(i: Int, r: Float): Float = cx + localX(i, r) * leanCos - localY(i, r) * leanSin
     @PublishedApi internal fun pointY(i: Int, r: Float): Float = cy + localX(i, r) * leanSin + localY(i, r) * leanCos
@@ -155,6 +187,9 @@ object RigLayout {
         val gx = pose.gazeX.coerceIn(-1f, 1f)
         val gy = pose.gazeY.coerceIn(-1f, 1f)
         val turn = b.lean + gx * ROLL
+        // The face rides the soft body: out with a pull, and back from whatever is pressing on it.
+        val shiftX = (b.pullX * 0.3f - b.dentX * 0.75f) * rx
+        val shiftY = (b.pullY * 0.3f - b.dentY * 0.75f) * ry
 
         fun eye(e: Eye, side: Float): EyePlace {
             // Where it sits on the ball looking ahead, then turned by the gaze.
@@ -167,8 +202,8 @@ object RigLayout {
             val r = rad(turn)
             return EyePlace(
                 shapes = e.shapes,
-                cx = cx + x * cos(r) - y * sin(r),
-                cy = cy + x * sin(r) + y * cos(r),
+                cx = cx + shiftX + x * cos(r) - y * sin(r),
+                cy = cy + shiftY + x * sin(r) + y * cos(r),
                 w = e.w * size * cos(a) / cos(across),
                 h = e.h * size * cos(d) / cos(down),
                 rotation = e.tilt + turn,
@@ -191,7 +226,7 @@ object RigLayout {
         }
 
         return Layout(
-            body = BodyPlace(cx, cy, rx, ry, b.lean, b.shapes, b.spin),
+            body = BodyPlace(cx, cy, rx, ry, b.lean, b.shapes, b.spin, b.wobble, b.phase, b.pullX, b.pullY, b.dentX, b.dentY),
             leftEye = eye(pose.leftEye, -1f),
             rightEye = eye(pose.rightEye, 1f),
             accent = accent,

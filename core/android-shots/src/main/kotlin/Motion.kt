@@ -19,9 +19,12 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import buddy.android.surface.creature.CreatureCanvas
 import buddy.android.surface.creature.Mood
 import buddy.android.surface.creature.brain.CreatureFrame
@@ -31,13 +34,11 @@ import buddy.android.surface.creature.rig.PoseAnimator
 import buddy.android.surface.creature.rig.Spinner
 import buddy.android.surface.creature.rig.isReaction
 import buddy.android.surface.creature.rig.pose
-import buddy.android.surface.creature.stage.CREATURE_HOME_SIZE
 import buddy.android.surface.creature.stage.CREATURE_SIZE
 import buddy.android.surface.creature.stage.CreatureStage
 import buddy.android.surface.creature.stage.StageScript
 import buddy.android.surface.creature.stage.alive
 import buddy.android.surface.kit.DomainMark
-import buddy.android.surface.kit.Wordmark
 import buddy.android.surface.theme.BuddyTheme
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Palette
@@ -141,7 +142,37 @@ class Clocked(
         return frames
     }
 
+    /** A finger drawn along [path] over [durationMs], then lifted, recorded. */
+    fun touching(path: List<Pair<Float, Float>>, durationMs: Long): List<BufferedImage> {
+        fun at(t: Float): Offset {
+            val f = t.coerceIn(0f, 0.9999f) * (path.size - 1)
+            val (a, b) = path[f.toInt()] to path[f.toInt() + 1]
+            val u = f - f.toInt()
+            return Offset(a.first + (b.first - a.first) * u, a.second + (b.second - a.second) * u)
+        }
+        val frames = ArrayList<BufferedImage>()
+        val start = ms
+        scene.sendPointerEvent(PointerEventType.Press, at(0f), type = PointerType.Touch)
+        while (ms < start + durationMs) {
+            val p = at((ms - start) / durationMs.toFloat())
+            scene.sendPointerEvent(PointerEventType.Move, p, type = PointerType.Touch)
+            frames += capture().withFinger(p)
+            advance(GIF_FRAME_MS)
+        }
+        scene.sendPointerEvent(PointerEventType.Release, at(1f), type = PointerType.Touch)
+        return frames
+    }
+
     override fun close() = scene.close()
+}
+
+/** A grey ring where the finger is, since a screenshot has no hands in it. */
+private fun BufferedImage.withFinger(at: Offset): BufferedImage = also {
+    val g = createGraphics()
+    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+    g.color = java.awt.Color(0, 0, 0, 60)
+    g.fillOval(at.x.toInt() - 15, at.y.toInt() - 15, 30, 30)
+    g.dispose()
 }
 
 const val GIF_FRAME_MS = 50L
@@ -159,7 +190,7 @@ class Staged(
     seed: Long,
     val mood: MutableState<Mood>,
     focusAnchorId: String? = null,
-    home: Boolean = false,
+    size: MutableState<Dp> = mutableStateOf(CREATURE_SIZE),
     screen: @Composable () -> Unit,
 ) : AutoCloseable {
     var frame: CreatureFrame? = null
@@ -180,7 +211,7 @@ class Staged(
     }
 
     val clocked = Clocked(ctx, palette, width, height, density) {
-        CreatureStage(mood = mood.value, active = true, focusAnchorId = focusAnchorId, size = if (home) CREATURE_HOME_SIZE else CREATURE_SIZE, script = script) { screen() }
+        CreatureStage(mood = mood.value, active = true, focusAnchorId = focusAnchorId, size = size.value, script = script) { screen() }
     }
 
     /** Steps on until [until] holds or [maxMs] passes; returns whether it held. */
@@ -254,16 +285,6 @@ fun expressionSheet(ctx: Context): BufferedImage {
         }
     }.use { it.capture() }
 }
-
-/** The name and the line under it, as the first run ends on them. */
-fun nameplate(ctx: Context): BufferedImage = Clocked(ctx, Palettes.light, 1760, 560, 2f) {
-    val p = LocalPalette.current
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Wordmark(120.sp)
-        Spacer(Modifier.height(12.dp))
-        BasicText("Someone’s on it.", style = Type.voice.copy(color = p.muted, fontSize = 24.sp))
-    }
-}.use { it.capture() }
 
 /** Every companion with what it stands for. */
 fun family(ctx: Context): BufferedImage = Clocked(ctx, Palettes.light, 1760, 960, 2f) {

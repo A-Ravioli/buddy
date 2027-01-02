@@ -1,31 +1,44 @@
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.compose.runtime.Composable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import buddy.android.device.PastCall
+import buddy.android.device.TextLine
+import buddy.android.device.TextThread
 import buddy.android.surface.call.CallScreen
 import buddy.android.surface.call.CallUi
 import buddy.android.surface.call.Phase
+import buddy.android.surface.creature.CreatureCanvas
 import buddy.android.surface.creature.Mood
+import buddy.android.surface.creature.rig.InPlace
+import buddy.android.surface.creature.stage.CREATURE_ASKING_SIZE
+import buddy.android.surface.creature.stage.CREATURE_CURSOR_SIZE
+import buddy.android.surface.creature.stage.CREATURE_HOME_SIZE
 import buddy.android.surface.home.Affordance
-import buddy.android.surface.home.BuddySays
+import buddy.android.surface.home.CallsScreen
+import buddy.android.surface.home.ConversationScreen
 import buddy.android.surface.home.Decision
-import buddy.android.surface.home.Handled
-import buddy.android.surface.home.HandledRow
+import buddy.android.surface.home.Exchange
 import buddy.android.surface.home.HomeScreen
+import buddy.android.surface.home.PhoneScreen
 import buddy.android.surface.home.PlaygroundScreen
 import buddy.android.surface.home.SuggestedReply
 import buddy.android.surface.home.SurfaceState
+import buddy.android.surface.home.TextsScreen
 import buddy.android.surface.home.TimelineEntry
 import buddy.android.surface.home.TimelineScreen
-import buddy.android.surface.home.UserSays
 import buddy.android.surface.onboarding.FeatureContext
+import buddy.android.surface.onboarding.StepStage
 import buddy.android.surface.onboarding.WakeFilm
 import buddy.android.surface.onboarding.WakeScreen
-import buddy.android.surface.onboarding.StepStage
 import buddy.android.surface.onboarding.steps
 import buddy.android.surface.setup.Network
 import buddy.android.surface.setup.WifiState
@@ -33,13 +46,8 @@ import buddy.android.surface.theme.Look
 import buddy.android.surface.theme.Palette
 import buddy.android.surface.theme.Palettes
 import buddy.android.surface.theme.SurfaceDomain
-import java.io.File
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.mutableStateOf
-import buddy.android.surface.creature.CreatureCanvas
-import buddy.android.surface.creature.rig.InPlace
 import java.awt.image.BufferedImage
+import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.zip.ZipFile
 import javax.imageio.ImageIO
@@ -61,30 +69,22 @@ fun main(args: Array<String>) {
         override fun getSystemServiceName(serviceClass: Class<*>): String? = null
         override fun getSystemService(name: String): Any? = null
     }
-    val morning = SurfaceState(
-        status = "brief 7:30",
+    val decision = Decision("d1", SurfaceDomain.CALENDAR, "Calendar · from the dentist", "Move Thursday's dentist to 3:15pm?", "Reception asked to shift it. You're free then, and it clears the 4pm with Priya.", "Move it", "Keep 11am")
+    val reply = SuggestedReply("s1", SurfaceDomain.MESSAGES, "Sam · WhatsApp · close contact", "are we still on for sunday? and can you bring the drill", "yep, 2ish. drill's already in the car")
+    val quiet = SurfaceState(
         handledToday = 31,
-        nextUp = "Sam, Sunday around 3",
-        items = listOf(
-            BuddySays("b1", "Morning. Quiet night. Two things need you, everything else is handled."),
-            Decision("d1", SurfaceDomain.CALENDAR, "Calendar · from the dentist", "Move Thursday's dentist to 3:15pm?", "Reception asked to shift it. You're free then, and it clears the 4pm with Priya.", "Move it", "Keep 11am"),
-            SuggestedReply("s1", SurfaceDomain.MESSAGES, "Sam · WhatsApp · close contact", "are we still on for sunday? and can you bring the drill", "yep, 2ish. drill's already in the car"),
-            Handled("h1", "since last night", listOf(
-                HandledRow(SurfaceDomain.EMAIL, "Email", "23 filed, 4 unsubscribed"),
-                HandledRow(SurfaceDomain.MESSAGES, "Messages", "6 logistics replies"),
-                HandledRow(SurfaceDomain.DELIVERIES, "Parcel", "Needed a signature, so it comes Monday when you're home"),
-            )),
-        ),
+        upcoming = listOf("Sam, Sunday around 3", "Parcel on Monday, once you're home"),
         timeline = listOf(
+            TimelineEntry("t0", "8:31", SurfaceDomain.HEARD, "Book a table for two on Thursday", "you asked", null),
             TimelineEntry("t1", "8:04", SurfaceDomain.MESSAGES, "Sent a message to Sam: “closer to 3 actually, see you then”", "spoken command", Affordance.UNDO),
             TimelineEntry("t2", "7:52", SurfaceDomain.EMAIL, "Archived an email", "receipts and newsletters you never open", Affordance.UNDO),
-            TimelineEntry("t3", "7:51", SurfaceDomain.EMAIL, "Unsubscribed", "10+ emails archived unread", Affordance.UNDO),
             TimelineEntry("t4", "7:40", SurfaceDomain.DELIVERIES, "Holding: Reschedule delivery to Monday", "needs a signature; you're out all day", null),
             TimelineEntry("t5", "7:12", SurfaceDomain.MONEY, "Filed a Monzo login code", "no flow in progress, never forwarded", Affordance.KEPT),
             TimelineEntry("t6", "23:10", SurfaceDomain.CALLS, "Took a message from an unknown caller", "quiet hours, not on the emergency list", null),
         ),
     )
-    val quiet = SurfaceState(status = "brief 7:30", handledToday = 31, nextUp = "Sam, Sunday around 3", items = listOf(BuddySays("brief", "Nothing needs you.")))
+    val morning = quiet.copy(items = listOf(decision, reply), brief = "Morning. Quiet night. Two things need you, everything else is handled.")
+    val replying = quiet.copy(items = listOf(reply), brief = "Sam wants to know about Sunday.")
 
     fun shot(name: String, palette: Palette, ms: Long = 700L, content: @Composable () -> Unit) {
         Clocked(ctx, palette, 780, 1688, 2f, content).use { c ->
@@ -93,39 +93,37 @@ fun main(args: Array<String>) {
         }
     }
 
-    val noop: (String, Boolean) -> Unit = { _, _ -> }
-    fun home(state: SurfaceState, mood: Mood, typed: String = "") = @Composable {
-        HomeScreen(state, mood, prefill = typed, onPrefillConsumed = {}, onResolve = noop, onFix = {}, onSend = {}, onTimeline = {}, onPlayground = {})
+    fun home(state: SurfaceState, mood: Mood, typed: String = "", beat: TablesApp.Beat? = null, watching: Boolean = false, nudge: Int = 0) = @Composable {
+        HomeScreen(state, mood, beat?.using, beat?.frame, watching, prefill = typed, nudge = nudge)
     }
+    val app = TablesApp(ctx)
+    val apps = sampleApps(ctx)
 
     // A screen with the roaming creature over it, as SurfaceActivity draws it: the stage on
     // a fixed seed, run on a fixed frame clock for [ms] before the picture is taken.
-    fun staged(name: String, palette: Palette, state: SurfaceState?, mood: Mood, ms: Long, seed: Long = SEED, screen: @Composable () -> Unit) {
-        Staged(ctx, palette, 780, 1688, 2f, seed, mutableStateOf(mood), state?.focusAnchorId, home = state?.quiet == true, screen = screen).use { s ->
+    fun staged(name: String, palette: Palette, state: SurfaceState?, mood: Mood, ms: Long, size: Dp, seed: Long = SEED, screen: @Composable () -> Unit) {
+        Staged(ctx, palette, 780, 1688, 2f, seed, mutableStateOf(mood), state?.asking?.id, size = mutableStateOf(size), screen = screen).use { s ->
             s.clocked.advance(ms, stepMs = 33L)
             s.clocked.capture().writePng(File(out, "$name.png"))
         }
     }
     val looks = listOf("light" to Palettes.light, "dark" to Palettes.dark)
-    val talk = morning.copy(
-        items = listOf(
-            BuddySays("b1", "Morning. Quiet night, everything's handled."),
-            UserSays("u1", "Write to Costa that I'm running ten minutes late"),
-            BuddySays("b2", "Sent. Costa says no rush, still parking."),
-            UserSays("u2", "And read me the renewals"),
-        ),
-    )
     for ((look, palette) in looks) {
-        staged("01-home-$look", palette, morning, Mood.NEEDS_YOU, 6_000L, screen = home(morning, Mood.NEEDS_YOU))
-        staged("02-quiet-$look", palette, quiet, Mood.RESTING, 2_500L, screen = home(quiet, Mood.RESTING))
-        staged("03-timeline-$look", palette, null, Mood.RESTING, 2_500L, seed = SEED + 2) { TimelineScreen(morning.timeline, onBack = {}, onUndo = {}) }
-        shot("04-playground-$look", palette) { PlaygroundScreen(Look.SYSTEM, onLook = {}, onBack = {}, onRawTimeline = {}) }
-        staged("05-chat-$look", palette, talk, Mood.WORKING, 3_000L, screen = home(talk, Mood.WORKING))
-        // The empty home, through what he does there.
-        staged("06-listening-$look", palette, quiet, Mood.LISTENING, 2_100L, screen = home(quiet, Mood.LISTENING))
-        staged("07-working-$look", palette, quiet, Mood.WORKING, 1_700L, screen = home(quiet, Mood.WORKING))
-        staged("08-typing-$look", palette, quiet, Mood.RESTING, 1_700L, screen = home(quiet, Mood.RESTING, typed = "Write to Costa"))
-        staged("09-done-$look", palette, quiet, Mood.DONE, 1_700L, screen = home(quiet, Mood.DONE))
+        staged("01-home-$look", palette, quiet, Mood.RESTING, 2_500L, CREATURE_HOME_SIZE, screen = home(quiet, Mood.RESTING))
+        staged("02-standing-$look", palette, quiet, Mood.RESTING, 1_900L, CREATURE_HOME_SIZE, screen = home(quiet, Mood.RESTING, nudge = 1))
+        staged("03-asking-$look", palette, morning, Mood.NEEDS_YOU, 6_000L, CREATURE_ASKING_SIZE, screen = home(morning, Mood.NEEDS_YOU))
+        staged("04-reply-$look", palette, replying, Mood.NEEDS_YOU, 6_000L, CREATURE_ASKING_SIZE, screen = home(replying, Mood.NEEDS_YOU))
+        staged("05-listening-$look", palette, quiet, Mood.LISTENING, 2_100L, CREATURE_HOME_SIZE, screen = home(quiet, Mood.LISTENING))
+        staged("06-typing-$look", palette, quiet, Mood.RESTING, 1_700L, CREATURE_HOME_SIZE, screen = home(quiet, Mood.RESTING, typed = "Book a table for"))
+        staged("07-using-$look", palette, quiet, Mood.WORKING, 1_700L, CREATURE_HOME_SIZE, screen = home(quiet, Mood.WORKING, beat = app.looking))
+        staged("08-watching-$look", palette, quiet, Mood.WORKING, 2_400L, CREATURE_CURSOR_SIZE, screen = home(quiet, Mood.WORKING, beat = app.picking, watching = true))
+        staged("09-may-i-$look", palette, quiet, Mood.NEEDS_YOU, 2_400L, CREATURE_CURSOR_SIZE, screen = home(quiet, Mood.NEEDS_YOU, beat = app.asking, watching = true))
+        shot("10-phone-$look", palette) { PhoneScreen(apps, onBack = {}, onEssential = {}, onBuddy = {}, onOpen = {}) }
+        shot("11-calls-$look", palette) { CallsScreen(sampleCalls, onBack = {}, onCall = {}) }
+        shot("12-texts-$look", palette) { TextsScreen(sampleThreads, onBack = {}, onOpen = {}) }
+        shot("13-conversation-$look", palette) { ConversationScreen(sampleThreads[0], sampleLines, onBack = {}, onSend = {}) }
+        shot("14-timeline-$look", palette) { TimelineScreen(quiet.timeline, quiet.upcoming, onBack = {}, onUndo = {}) }
+        shot("15-playground-$look", palette) { PlaygroundScreen(Look.SYSTEM, onLook = {}, onBack = {}, onRawTimeline = {}) }
 
         // The call. buddy holds the dialer role and the phone app is not in the image, so
         // this is the only call screen on the device.
@@ -206,70 +204,100 @@ fun main(args: Array<String>) {
     val docs = File(out, "docs").apply { mkdirs() }
     fun png(name: String) = ImageIO.read(File(out, "$name.png"))
     fun row(name: String, width: Int, vararg shots: String) = panels(shots.map(::png), width).writePng(File(docs, "$name.png"))
-    row("home", 360, "02-quiet-light", "01-home-light", "05-chat-light")
-    row("talking", 300, "08-typing-light", "06-listening-light", "07-working-light", "09-done-light")
-    row("dark", 360, "02-quiet-dark", "01-home-dark", "03-timeline-dark")
-    row("timeline", 360, "03-timeline-light", "04-playground-light")
+    row("home", 360, "01-home-light", "03-asking-light", "04-reply-light")
+    row("talking", 300, "02-standing-light", "05-listening-light", "06-typing-light", "07-using-light")
+    row("using", 360, "07-using-light", "08-watching-light", "09-may-i-light")
+    row("phone", 300, "10-phone-light", "11-calls-light", "12-texts-light", "13-conversation-light")
+    row("timeline", 360, "14-timeline-light", "15-playground-light")
+    row("dark", 300, "01-home-dark", "03-asking-dark", "08-watching-dark", "10-phone-dark")
     row("lock", 360, "30-lock-resting", "31-lock-needs-you", "32-lock-quiet-hours")
     row("call", 360, "40-call-ringing-light", "41-call-active-light")
     row("onboarding", 300, "200-onboarding-hi-light", "203-onboarding-wifi-light", "208-onboarding-apps-light", "211-onboarding-trust-light")
     row("onboarding-more", 300, "204-onboarding-pin-light", "206-onboarding-people-light", "209-onboarding-voice-light", "212-onboarding-quiet-hours-light")
-    row("dark-more", 300, "05-chat-dark", "07-working-dark", "40-call-ringing-dark", "208-onboarding-apps-dark")
-    nameplate(ctx).writePng(File(docs, "wordmark.png"))
     family(ctx).writePng(File(docs, "companions.png"))
     sheet.scaledTo(880).writePng(File(docs, "expressions.png"))
-    if (!stills) motion(ctx, docs, home(quiet, Mood.RESTING), home(morning, Mood.NEEDS_YOU), morning.focusAnchorId)
+    if (!stills) motion(ctx, docs, app, quiet, morning)
 }
 
 /** Everything that moves, as GIFs. */
-private fun motion(ctx: Context, docs: File, quiet: @Composable () -> Unit, morning: @Composable () -> Unit, focus: String?) {
+private fun motion(ctx: Context, docs: File, app: TablesApp, quiet: SurfaceState, morning: SurfaceState) {
     val light = Palettes.light
     // Drawn one after another on this thread, encoded alongside.
     val encoding = ArrayList<CompletableFuture<Void>>()
     fun gif(name: String, width: Int = 300, frames: () -> List<BufferedImage>) {
-        val drawn = frames()
-        encoding += CompletableFuture.runAsync {
-            writeGif(File(docs, "$name.gif"), drawn.map { it.scaledTo(width) }, listOf(GIF_FRAME_MS.toInt()))
-        }
+        val drawn = frames().map { it.scaledTo(width) }
+        encoding += CompletableFuture.runAsync { writeGif(File(docs, "$name.gif"), drawn, listOf(GIF_FRAME_MS.toInt())) }
     }
 
     // The first run, start to finish.
     gif("wake") {
         Clocked(ctx, light, 390, 844, 1f) { WakeScreen(onDone = {}) }.use { it.record(WakeFilm.DURATION_MS.toLong() - GIF_FRAME_MS) }
     }
-    // At home: looking about, then a job, then done.
-    gif("work") {
+    // Nothing going on: a finger moves about near him, then pokes him.
+    gif("alive") {
         val mood = mutableStateOf(Mood.RESTING)
-        Staged(ctx, light, 390, 844, 1f, SEED, mood, home = true) { HomeFor(mood.value) }.use { s ->
-            s.clocked.advance(800L)
-            val a = s.clocked.record(2_600L)
-            mood.value = Mood.LISTENING
-            val b = s.clocked.record(1_800L)
-            mood.value = Mood.WORKING
-            val c = s.clocked.record(4_000L)
-            mood.value = Mood.DONE
-            val d = s.clocked.record(1_600L)
-            mood.value = Mood.RESTING
-            a + b + c + d + s.clocked.record(1_800L)
+        Staged(ctx, light, 390, 844, 1f, SEED + 4, mood, size = mutableStateOf(CREATURE_HOME_SIZE)) { HomeScreen(quiet, mood.value) }.use { s ->
+            s.clocked.advance(700L)
+            val a = s.clocked.record(3_500L)
+            val b = s.clocked.touching(listOf(330f to 640f, 352f to 420f, 300f to 200f, 120f to 170f, 60f to 300f, 110f to 340f, 150f to 380f), 3_600L)
+            a + b + s.clocked.record(2_500L)
         }
     }
-    // Something needs you: he is resting, the brief arrives needing you, he walks to the
-    // card and perches on its corner.
+    // Asked for something, he goes and does it. Watched from the second beat on.
+    gif("use") {
+        val beat = mutableStateOf<TablesApp.Beat?>(null)
+        val watching = mutableStateOf(false)
+        val mood = mutableStateOf(Mood.LISTENING)
+        val state = mutableStateOf(quiet)
+        val size = mutableStateOf(CREATURE_HOME_SIZE)
+        Staged(ctx, light, 390, 844, 1f, SEED, mood, size = size) {
+            HomeScreen(state.value, mood.value, beat.value?.using, beat.value?.frame, watching.value)
+        }.use { s ->
+            s.clocked.advance(900L)
+            val frames = ArrayList(s.clocked.record(1_500L))
+            fun play(b: TablesApp.Beat) {
+                beat.value = b
+                mood.value = if (b.using?.now?.question != null) Mood.NEEDS_YOU else Mood.WORKING
+                frames += s.clocked.record(b.ms)
+            }
+            state.value = quiet.copy(exchange = Exchange("Book a table for two on Thursday", null))
+            mood.value = Mood.WORKING
+            frames += s.clocked.record(1_200L)
+            play(app.looking)
+            watching.value = true
+            size.value = CREATURE_CURSOR_SIZE
+            for (b in listOf(app.looking, app.choosing, app.picking, app.picked, app.asking, app.booking, app.done)) play(b)
+            beat.value = null
+            watching.value = false
+            size.value = CREATURE_HOME_SIZE
+            mood.value = Mood.DONE
+            state.value = quiet.copy(exchange = Exchange("", "Booked. Lina's, Thursday at half seven, for two."))
+            frames += s.clocked.record(1_500L)
+            mood.value = Mood.RESTING
+            frames += s.clocked.record(2_200L)
+            frames
+        }
+    }
+    // Something needs you: he is at home, and then he has brought it and is sitting on it.
     gif("perch") {
         val mood = mutableStateOf(Mood.RESTING)
-        Staged(ctx, light, 390, 844, 1f, SEED + 1, mood, focus, screen = morning).use { s ->
+        val state = mutableStateOf(quiet)
+        val size = mutableStateOf(CREATURE_HOME_SIZE)
+        Staged(ctx, light, 390, 844, 1f, SEED + 1, mood, morning.asking?.id, size) { HomeScreen(state.value, mood.value) }.use { s ->
             s.clocked.advance(1_200L)
-            val a = s.clocked.record(800L)
+            val a = s.clocked.record(1_200L)
+            state.value = morning
             mood.value = Mood.NEEDS_YOU
-            a + s.clocked.record(5_200L)
+            size.value = CREATURE_ASKING_SIZE
+            a + s.clocked.record(4_500L)
         }
     }
     // Picked up, thrown hard, bounced about, dizzy where he lands, and home again.
     gif("toss") {
-        Staged(ctx, light, 390, 844, 1f, SEED + 3, mutableStateOf(Mood.RESTING), home = true, screen = quiet).use { s ->
+        Staged(ctx, light, 390, 844, 1f, SEED + 3, mutableStateOf(Mood.RESTING), size = mutableStateOf(CREATURE_HOME_SIZE)) { HomeScreen(quiet, Mood.RESTING) }.use { s ->
             s.clocked.advance(1_500L)
             val a = s.clocked.record(500L)
-            s.toss(dx = -30f, dy = -160f, vx = 1500f, vy = -2100f)
+            s.toss(dx = -30f, dy = -120f, vx = 1700f, vy = -2100f)
             a + s.clocked.record(6_500L)
         }
     }
@@ -278,11 +306,25 @@ private fun motion(ctx: Context, docs: File, quiet: @Composable () -> Unit, morn
     encoding.forEach { it.join() }
 }
 
-@Composable
-private fun HomeFor(mood: Mood) {
-    val state = SurfaceState(status = "brief 7:30", handledToday = 31, nextUp = "Sam, Sunday around 3")
-    HomeScreen(state, mood, "", {}, { _, _ -> }, {}, {}, {}, {})
-}
+private val NOW = System.currentTimeMillis()
+private val sampleCalls = listOf(
+    PastCall(1, "Priya", "+44 7700 900123", NOW - 3_000_000, missed = true, outgoing = false),
+    PastCall(2, "Sam", "+44 7700 900456", NOW - 90_000_000, missed = false, outgoing = true),
+    PastCall(3, "Mum", "+44 7700 900789", NOW - 200_000_000, missed = false, outgoing = false),
+    PastCall(4, "+44 20 7946 0018", "+44 20 7946 0018", NOW - 320_000_000, missed = false, outgoing = false),
+)
+private val sampleThreads = listOf(
+    TextThread(1, "Sam", "+44 7700 900456", "closer to 3 actually, see you then", NOW - 2_000_000),
+    TextThread(2, "Mum", "+44 7700 900789", "Are you eating properly", NOW - 80_000_000),
+    TextThread(3, "Priya", "+44 7700 900123", "4pm works, same place?", NOW - 180_000_000),
+    TextThread(4, "Dentist", "+44 20 7946 0018", "Reminder: your appointment is on Thursday", NOW - 400_000_000),
+)
+private val sampleLines = listOf(
+    TextLine(1, "are we still on for sunday? and can you bring the drill", mine = false, at = NOW - 5_000_000),
+    TextLine(2, "yep, 2ish. drill's already in the car", mine = true, at = NOW - 4_000_000),
+    TextLine(3, "legend", mine = false, at = NOW - 3_500_000),
+    TextLine(4, "closer to 3 actually, see you then", mine = true, at = NOW - 2_000_000),
+)
 
 /** The fixed seed every staged shot starts from. */
 private const val SEED = 7L

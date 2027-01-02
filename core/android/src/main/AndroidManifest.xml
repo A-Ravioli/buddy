@@ -43,6 +43,13 @@
     <!-- Phase 3: input injection (signature, held by the platform-signed app) and the voice session. -->
     <uses-permission android:name="android.permission.INJECT_EVENTS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- buddy using apps on a screen of his own (automation/BackgroundScreen.kt): a display
+         that takes real touches (signature), and starting apps on it while the person is
+         somewhere else (signature|privileged, listed in privapp-permissions-buddy.xml). -->
+    <uses-permission android:name="android.permission.ADD_TRUSTED_DISPLAY" />
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+    <!-- buddy over other apps, as the way back to him (surface/overlay/Bubble.kt). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- First-run setup. buddy replaces the setup wizard (dropped from the build in
          Android.bp), so it does the wizard's work inside its own walk-through: join a
          network, set the first lock credential, and tell the framework setup is done.

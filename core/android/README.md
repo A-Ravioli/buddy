@@ -53,11 +53,13 @@ snapshot types and a call to `Ingest.submit`.
 | `surface/onboarding/` | The wake sequence, the one-phrase steps, and the bootstrap that infers the profile while they run |
 | `surface/setup/` | What a setup wizard would do, since buddy replaces it: joining Wi-Fi, setting the first lock credential, and marking the device provisioned |
 | `surface/lockscreen/` | buddy's face as a plain View for SystemUI to host, the settings channel it reads his mood from, the secure settings that strip the lock screen back to it, and the chrome buddy turns off |
-| `surface/home/` | Cards for decisions, replies, holds, recalls, handled counts and receipts; the quiet state; the timeline; the network picker; the playground |
+| `surface/home/` | Him and what he is saying; the one thing he has brought you; watching him in an app; the phone underneath (apps, calls, texts); the timeline; the network picker; the playground |
 | `surface/theme/` | Two looks (light with an orange buddy, dark in black and white; follows the phone unless told otherwise), a companion per domain, the typeface (Geist, OFL) |
-| `surface/kit/` | What every screen is built from: floating pills, buttons that give, the icons, the wordmark |
+| `surface/kit/` | What every screen is built from: floating pills, buttons that give, the icons |
 | `device/Torch.kt` | The torch, which buddy holds now that the quick settings panel is gone |
 | `device/Arrival.kt` | How buddy announces himself: a generated chime and a tap, quiet in quiet hours |
 | `device/Apps.kt` | The way into an app, asked for by name, now that there is no launcher |
 | `surface/call/` | The call: buddy holds the dialer role, so this is the only in-call UI on the phone |
+| `surface/overlay/` | The small buddy over other apps: the way back to him |
+| `automation/` | Using apps for the person: the background display, input to it, and the one job at a time that runs there (`PhoneUse`), driven by `core/automation`'s `Pilot` |
 | `voice/VoiceServices.kt` | The voice interaction role holders and the command path they share with the surface |

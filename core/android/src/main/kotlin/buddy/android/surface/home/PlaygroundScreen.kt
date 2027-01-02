@@ -56,7 +56,7 @@ private val kinName = mapOf(
 
 /**
  * Meet him: tap to walk through all sixteen expressions (held here, not decayed), see the
- * companions, and pick light or dark. The stage hides its own buddy here. Long-press the wordmark to get here.
+ * companions, and pick light or dark. The stage hides its own buddy here.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

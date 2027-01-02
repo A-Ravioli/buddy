@@ -54,7 +54,10 @@ class CreatureBrain(
     private var activity = IdleActivity.LOOK
     private var dwellMs = 0f
     private var glanceMs = 0f
-    private var hopMs = 0f
+    private var hopMs = 2500f
+    private var driftX = 0f
+    private var driftY = 0f
+    private var driftMs = 0f
 
     // Walking
     private var tx = 0f
@@ -309,15 +312,41 @@ class CreatureBrain(
 
     private fun home(h: Float) {
         val spot = world.home ?: return
-        if (hypot(spot.centerX - x, spot.centerY - y) > ARRIVE_PX) {
-            travel(spot.centerX, spot.centerY, h)
-            return
+        val idle = world.mood == Mood.RESTING && world.attention == null
+        if (!idle) { driftX = 0f; driftY = 0f }
+        val gx = spot.centerX + driftX * r
+        val gy = spot.centerY + driftY * r
+        val far = hypot(gx - x, gy - y)
+        when {
+            far > r * 0.6f -> travel(gx, gy, h)
+            idle -> {
+                // Floating, not walking: he eases towards wherever he is drifting.
+                hopping = false
+                val k = 1f - exp(-h / DRIFT_TAU_S)
+                x = inner.clampX(x + (gx - x) * k); y = inner.clampY(y + (gy - y) * k)
+                vx = 0f; vy = 0f
+            }
+            far > ARRIVE_PX -> travel(gx, gy, h)
+            else -> { vx = 0f; vy = 0f }
         }
-        vx = 0f; vy = 0f
-        // Alone and idle, a little bounce on the spot now and then.
-        if (world.mood != Mood.RESTING || world.attention != null) return
+        if (!idle) return
+        driftMs -= h * 1000f
+        if (driftMs <= 0f) {
+            driftX = rng.range(-DRIFT, DRIFT); driftY = rng.range(-DRIFT, DRIFT)
+            driftMs = rng.range(2500f, 6000f)
+        }
+        // And every so often he does something, for no reason but that he is alive.
         hopMs -= h * 1000f
-        if (hopMs <= 0f) { squashVel -= 1.4f; hopMs = rng.range(5000f, 12_000f) }
+        if (hopMs <= 0f) {
+            hopMs = rng.range(4500f, 11_000f)
+            when (rng.nextInt(6)) {
+                0, 1 -> squashVel -= 1.6f // a bounce
+                2 -> squashVel += 2.2f // a stretch
+                3 -> react(Expression.CURIOUS)
+                4 -> { react(Expression.GIGGLE); squashVel -= 1.2f }
+                else -> { gazeTx = 0f; gazeTy = 0f; glanceMs = 2200f; react(Expression.WINK) }
+            }
+        }
     }
 
     private fun perch(h: Float) {
@@ -803,6 +832,9 @@ class CreatureBrain(
         private const val GAZE_TAU_S = 0.08f
         private const val LEAN_TAU_S = 0.15f
         private const val DEG = (PI / 180.0).toFloat()
+        /** How far from his spot he drifts, in radii, and how lazily. */
+        private const val DRIFT = 0.16f
+        private const val DRIFT_TAU_S = 1.3f
         private val WATCHES = setOf(Behaviour.HOME, Behaviour.IDLE)
         private val TAP_REACTIONS = listOf(Expression.STARTLED, Expression.GIGGLE, Expression.WINK)
 

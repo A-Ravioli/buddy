@@ -310,7 +310,8 @@ class CreatureBrainTest {
     private val spot = Rect(380f, 700f, 700f, 1020f)
     private val homeWorld = World(bounds, radius, home = spot, obstacles = listOf(Rect(200f, 1100f, 880f, 1300f)))
 
-    private fun CreatureFrame.isHome() = abs(x - spot.centerX) < 4f && abs(y - spot.centerY) < 4f
+    /** Home is a neighbourhood: he drifts about his spot, and stands on it when there is something to do. */
+    private fun CreatureFrame.isHome() = abs(x - spot.centerX) < radius * 0.3f && abs(y - spot.centerY) < radius * 0.3f
 
     @Test
     fun `it goes home and stays there, whatever the mood`() {

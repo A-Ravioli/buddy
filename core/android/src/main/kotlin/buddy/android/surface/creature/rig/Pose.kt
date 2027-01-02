@@ -61,6 +61,10 @@ data class ShapeMix<S : Enum<S>>(val weights: Map<S, Float>) {
  * scaled by [squashX] / [squashY] about that foot, so squash reads as weight. [lean] is
  * degrees clockwise for body and face together (a head tilt); [spin] turns the body and the
  * light on it but not the face, which is how he works.
+ *
+ * The outline is never quite still: [wobble] is how far it ripples, as a share of its radius,
+ * and [phase] is where in the ripple it is (seconds). [pullX] / [pullY] draw it out towards a
+ * point and [dentX] / [dentY] press it in from that side, in the same shares.
  */
 data class Body(
     val radius: Float = RigLayout.BODY_RADIUS,
@@ -69,6 +73,12 @@ data class Body(
     val lean: Float = 0f,
     val shapes: ShapeMix<BodyShape> = SUN,
     val spin: Float = 0f,
+    val wobble: Float = 0f,
+    val phase: Float = 0f,
+    val pullX: Float = 0f,
+    val pullY: Float = 0f,
+    val dentX: Float = 0f,
+    val dentY: Float = 0f,
 ) {
     val shape: BodyShape get() = shapes.dominant
 

@@ -15,11 +15,14 @@ private class Recorder : RigCanvas {
     var bodies = 0
     var inksBeforeBody = 0
     /** One cell to the unit, so the body path is in face units like everything else. */
-    override val cells = 40
+    override val cells = Dither.SPAN.toInt()
+    private var dx = 0f
+    private var dy = 0f
+    override fun translate(x: Float, y: Float) { dx += x; dy += y }
 
-    private fun pt(x: Float, y: Float) { xs += x; ys += y }
+    private fun pt(x: Float, y: Float) { xs += x + dx; ys += y + dy }
     override fun save() { depth++; maxDepth = maxOf(maxDepth, depth) }
-    override fun restore() { depth-- }
+    override fun restore() { depth--; if (depth == 0) { dx = 0f; dy = 0f } }
     override fun rotate(degrees: Float, px: Float, py: Float) {}
     override fun scale(sx: Float, sy: Float, px: Float, py: Float) {}
     override fun fillEllipse(cx: Float, cy: Float, rx: Float, ry: Float, ink: Ink, alpha: Float) { pt(cx, cy); inks += ink to alpha }
