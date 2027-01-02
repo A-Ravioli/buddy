@@ -54,6 +54,8 @@ import buddy.android.surface.creature.brain.Rect as BrainRect
 object Bubble {
     private var view: BubbleView? = null
     private var flight: Flight? = null
+    /** The [flight] is the one home. */
+    private var goingBack = false
 
     /** Where he was last put, as shares of the screen: he stays where he is left. */
     private var restX = 1f
@@ -63,11 +65,17 @@ object Bubble {
     val spot: Spot? get() = flight?.spot ?: view?.spot
 
     /**
-     * Puts him over the app, out of [from] when he was somewhere. [out] is called once he is drawn
-     * here, so whoever had him can let go. Safe to call when he is already there.
+     * Puts him over the app, out of where he [was] when he was somewhere. [out] is called once he is drawn
+     * here, so whoever had him can let go. Safe to call when he is already there, or half way home.
      */
-    fun show(context: Context, from: Spot? = null, out: () -> Unit = {}) {
-        if (view != null) return
+    fun show(context: Context, was: Spot? = null, out: () -> Unit = {}) {
+        var from = was
+        if (view != null) {
+            if (!goingBack) return
+            // Away again before he had got home: he turns round where he is.
+            from = spot
+            hide()
+        }
         try {
             val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
             val over = context.applicationContext.createDisplayContext(display)
@@ -81,7 +89,7 @@ object Bubble {
             wm.addView(v, v.params)
             view = v
             if (flies) {
-                val f = Flight(over, from!!, v.spot, v.screen, v.skin, v.eyes, out) { land(wm) }
+                val f = Flight(over, from!!, v.spot, v.screen, v.skin, v.eyes, out) { land(wm, it) }
                 wm.addView(f, f.params)
                 flight = f
             } else {
@@ -95,9 +103,9 @@ object Bubble {
     }
 
     /** Down: the small one takes over from the one in the air, which goes once that has been drawn. */
-    private fun land(wm: WindowManager) {
-        val f = flight ?: return
+    private fun land(wm: WindowManager, f: Flight) {
         val v = view ?: return
+        if (flight !== f) return
         v.alpha = 1f
         v.postOnAnimation { v.postOnAnimation { if (flight === f) { flight = null; runCatching { wm.removeView(f) } } } }
     }
@@ -113,9 +121,10 @@ object Bubble {
             val f = Flight(small.context, from, to, small.screen, small.skin, small.eyes, {
                 small.alpha = 0f
                 before?.let { runCatching { wm.removeView(it) } }
-            }, landed)
+            }) { if (flight === it) landed() }
             wm.addView(f, f.params)
             flight = f
+            goingBack = true
         } catch (t: Throwable) {
             Log.w(BuddyApp.TAG, "could not jump back", t)
             landed()
@@ -127,6 +136,7 @@ object Bubble {
         view?.let { restX = it.restX; restY = it.restY }
         flight = null
         view = null
+        goingBack = false
     }
 
     /** Something is about to arrive at the top of the screen, and he knows. Any thread. */
@@ -155,7 +165,7 @@ private fun overlay(width: Int, height: Int, flags: Int) = WindowManager.LayoutP
 private class Flight(
     context: Context, from: Spot, to: Spot, screen: BrainRect,
     private val skin: Skin, private val eyes: Int,
-    private var out: (() -> Unit)?, private val landed: () -> Unit,
+    private var out: (() -> Unit)?, private val landed: (Flight) -> Unit,
 ) : View(context) {
     private val crossing = Crossing(from, to, screen)
     private val painter = FacePainter()
@@ -179,7 +189,7 @@ private class Flight(
         out?.let { out = null; post(it) }
         when {
             !crossing.done -> postInvalidateOnAnimation()
-            !finished -> { finished = true; post(landed) }
+            !finished -> { finished = true; post { landed(this) } }
         }
     }
 }

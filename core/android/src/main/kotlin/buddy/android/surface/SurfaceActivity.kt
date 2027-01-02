@@ -159,6 +159,7 @@ class SurfaceActivity : ComponentActivity() {
         // Somewhere else on the phone: he comes too, from where he is standing. Not before he has
         // been introduced, and not when it is only the screen going off.
         val life = SurfaceStore.life
+        life.leave()
         if (prefs.onboarded && getSystemService(PowerManager::class.java)?.isInteractive != false) {
             Bubble.show(this, life.spot) { if (!resumed.value) life.away = true }
         }

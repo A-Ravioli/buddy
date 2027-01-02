@@ -62,10 +62,15 @@ class CreatureLife {
         returning = Return(fly, taken)
     }
 
-    /** He is here, and nobody else has him. */
-    fun settle() {
+    /** Whatever he was on his way back to, he isn't now. */
+    fun leave() {
         returning = null
         landing = null
+    }
+
+    /** He is here, and nobody else has him. */
+    fun settle() {
+        leave()
         away = false
     }
 }

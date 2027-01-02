@@ -30,8 +30,33 @@ he is using is made up, so as not to borrow anyone's.
 ![Nothing going on; something that needs you; a reply to send](docs/shots/home.png)
 
 No header, no clock of ours, no list. Left: the usual state, which is nothing needing you.
-Middle and right: when something does, he brings it, one thing at a time, and sits on it until
+Middle and right: when something does, he fetches it, one thing at a time, and sits on it until
 it is settled.
+
+### There is one of him
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/shots/trip.gif" width="260" alt="buddy at home; your apps open and he looks up, crouches, leaps and lands small in the corner; an app opens and he jumps out over it to the edge of the screen; tapped, he jumps back and is big again"></td>
+<td width="50%" align="center"><img src="docs/shots/perch.gif" width="260" alt="The edge of a card shows at the foot of the screen; buddy jumps down onto it and it springs up with him riding on top"></td>
+</tr>
+<tr>
+<td align="center"><b>He is always somewhere.</b> Home, your apps, out over one of them, and back, without once disappearing.</td>
+<td align="center"><b>He does things to the screen.</b> The card comes up because he jumped on it.</td>
+</tr>
+</table>
+
+He never pops in or fades out. His eyes go where he is going, he gathers himself, he leaps in
+an arc and lands with his weight. On a screen about something else he has a seat in the corner;
+over another app he is at the edge, where you last left him. Lists sway him as they scroll past,
+and when he taps something in an app, his landing is the tap. The screen never waits for him:
+it answers your finger at once, and he catches up.
+
+What he does when nothing is going on has reasons. He is pleased for a while after finishing a
+job, and livelier for it. He looks up just before a notification arrives, because he saw it
+first, and when you pick up the phone. Towards your quiet hours his lids get heavy; inside them
+he yawns and is soon asleep. Mostly he is still. Turn animations off in Settings and he stays
+exactly where he belongs.
 
 ![Tapped, he says how things stand; listening; watching you type; at work](docs/shots/talking.png)
 
@@ -60,7 +85,7 @@ app at the right place and waits.
 ![Every app; calls; texts; a conversation](docs/shots/phone.png)
 
 The mark at the lower left is the phone underneath: every app, calls, texts, the camera and
-settings, by hand. Go into an app and a small buddy comes with you, at the edge of the screen.
+settings, by hand. Go into an app and he jumps out over it, small, at the edge of the screen.
 Tap him to go back, hold him to talk from where you are, drag him out of the way.
 
 ![A call ringing, and a call in progress](docs/shots/call.png)
@@ -72,18 +97,16 @@ arrive by name, from the entity graph; everyone else arrives honestly as a numbe
 
 <table>
 <tr>
-<td width="50%" align="center"><img src="docs/shots/perch.gif" width="240" alt="Something needs you: buddy shrinks and hops onto the card he has brought, looking at it"></td>
+<td width="50%" align="center"><img src="docs/shots/moods.gif" width="240" alt="buddy moving through every expression, each one easing into the next"></td>
 <td width="50%" align="center"><img src="docs/shots/toss.gif" width="240" alt="buddy is picked up and thrown: he bounces off the walls, lands with a squash, is dizzy for a moment and goes back to the middle"></td>
 </tr>
 <tr>
-<td align="center"><b>Something needs you.</b> He brings it and sits on it, looking at it.</td>
+<td align="center"><b>Every face.</b> Each one eases into the next.</td>
 <td align="center"><b>Touch.</b> Poke him and he gives; pick him up and he dangles; throw him and he bounces, is dizzy, and comes home.</td>
 </tr>
 </table>
 
 ![All sixteen of buddy's faces: eight moods and eight reactions](docs/shots/expressions.png)
-
-<p align="center"><img src="docs/shots/moods.gif" width="240" alt="buddy moving through every expression, each one easing into the next"></p>
 
 He has no mouth and no brows. Everything he says without words, he says with his eyes, his
 shape and how he moves. The eyes travel as if they were on a ball, the far one narrowing; his
