@@ -73,6 +73,9 @@ class ForgetTest {
         val hits = ledger.search("lease")
         assertEquals(listOf(sms.id), hits.map { it.id }, "the search index still holds purged text")
         assertTrue(ledger.search("invoice").isEmpty())
+        // And the words themselves are out of the index, not just unreachable through it.
+        val left = db.query("SELECT COUNT(*) FROM events_fts WHERE events_fts MATCH 'invoice'") { it.long(0) }
+        assertEquals(0L, left.single())
     }
 
     @Test

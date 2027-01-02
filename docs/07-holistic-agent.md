@@ -106,7 +106,7 @@ Consequences, each of which was visible in the code:
    forgotten. "Book a table for Thursday" cannot exist, because it takes four exchanges
    over two days and there is nothing to hold it.
 3. **The agent cannot ask for context.** `SliceBuilder` spoon-feeds one slice; the model
-   has no `recall`. The FTS5 index is built on every insert and never queried.
+   has no `recall`. The FTS4 index is built on every insert and never queried.
 4. **Memory is written and never read.** `MemoryConsolidator` writes `MEMORY_NOTE`
    events; no slice includes them; no note can contradict an older one.
 5. **Nothing ever follows up.** `EntityStore.awaitingReply` computes exactly the signal a
@@ -269,7 +269,7 @@ The changes memory needs to be worth reading:
 3. **Promotion.** A note that holds for a month and has been acted on without correction
    is proposed for the profile, where it joins the cached prefix. Promotion is proposed in
    the brief and confirmed by the user, like a ladder step.
-4. **Retrieval as a tool.** `recall(query, limit)` over FTS5 today, `sqlite-vec` when
+4. **Retrieval as a tool.** `recall(query, limit)` over FTS4 today, `sqlite-vec` when
    embeddings land. The agent asks; it is not spoon-fed. The slice shrinks to "the trigger,
    the task's working set, the situation", and everything else is pulled on demand. This is
    the single biggest token saving available, and it makes long histories cheap instead of

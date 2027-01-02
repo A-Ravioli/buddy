@@ -336,7 +336,7 @@ The user-facing part is deliberately tiny.
 |---|---|---|
 | Language | Kotlin (app and services), C++ for on-device inference glue; the app is built by Soong in the tree, the logic modules by Gradle on any host | Native Android; system APIs need the tree |
 | Base OS | Forked GrapheneOS source tree, own verified-boot keys, monthly rebase; Pixel 10 Pro XL | AOSP no longer ships Pixel device trees; GrapheneOS carries them plus hardening and sandboxed Play Services |
-| Persistence | SQLite with a hand-written append-only schema and FTS5, `sqlite-vec` for embeddings later; encrypted at rest by the platform's credential-encrypted storage | Local, fast, one file to back up; the same schema is tested on the JVM |
+| Persistence | SQLite with a hand-written append-only schema and FTS4, `sqlite-vec` for embeddings later; encrypted at rest by the platform's credential-encrypted storage | Local, fast, one file to back up; the same schema is tested on the JVM |
 | On-device model | AICore / Gemini Nano where present; llama.cpp with a quantised 2 to 4B model otherwise | Triage and extraction without network |
 | Embeddings | On-device small embedding model | Retrieval without leaking content |
 | Cloud reasoning | Anthropic Java SDK from Kotlin; Messages API with tool use, prompt caching, structured outputs, adaptive thinking | Frontier planning and action |

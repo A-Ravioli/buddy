@@ -4,8 +4,9 @@ package buddy.ledger
  * [Ledger] over SQLite via a [SqlDriver].
  *
  * Append-only is enforced in the database, not just in this class: triggers abort any
- * UPDATE or DELETE on the events table. Full-text search is an FTS5 external-content
- * index kept in sync by a trigger, so the text is stored once.
+ * UPDATE or DELETE on the events table. Full-text search is an FTS4 external-content
+ * index kept in sync by a trigger, so the text is stored once. FTS4 and not FTS5, because
+ * the SQLite in Android is built without FTS5.
  */
 class SqliteLedger(private val db: SqlDriver) : Ledger {
 
@@ -50,15 +51,15 @@ class SqliteLedger(private val db: SqlDriver) : Ledger {
             db.exec(NO_DELETE_TRIGGER)
             db.exec(
                 """
-                CREATE VIRTUAL TABLE IF NOT EXISTS events_fts USING fts5(
-                    text, actor, content='events', content_rowid='rowid', tokenize='unicode61'
+                CREATE VIRTUAL TABLE IF NOT EXISTS events_fts USING fts4(
+                    text, actor, content="events", tokenize=unicode61
                 )
                 """.trimIndent(),
             )
             db.exec(
                 """
                 CREATE TRIGGER IF NOT EXISTS events_fts_insert AFTER INSERT ON events
-                BEGIN INSERT INTO events_fts(rowid, text, actor) VALUES (new.rowid, new.text, new.actor); END
+                BEGIN INSERT INTO events_fts(docid, text, actor) VALUES (new.rowid, new.text, new.actor); END
                 """.trimIndent(),
             )
             db.exec("CREATE TABLE IF NOT EXISTS ledger_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
@@ -104,18 +105,20 @@ class SqliteLedger(private val db: SqlDriver) : Ledger {
     override fun thread(threadId: String, limit: Int): List<Event> =
         db.query("$SELECT WHERE thread_id = ? ORDER BY ts ASC, id ASC LIMIT ?", listOf(threadId, limit), ::row)
 
-    override fun search(query: String, limit: Int): List<Event> =
-        db.query(
+    override fun search(query: String, limit: Int): List<Event> {
+        val fts = ftsQuery(query) ?: return emptyList()
+        return db.query(
             """
             SELECT e.id, e.ts, e.source_app, e.channel, e.kind, e.actor, e.thread_id, e.text, e.structured,
                    e.trust, e.raw_ref, e.supersedes
-            FROM events_fts f JOIN events e ON e.rowid = f.rowid
+            FROM events_fts f JOIN events e ON e.rowid = f.docid
             WHERE events_fts MATCH ?
             ORDER BY e.ts DESC LIMIT ?
             """.trimIndent(),
-            listOf(ftsQuery(query), limit),
+            listOf(fts, limit),
             ::row,
         )
+    }
 
     override fun corrections(id: String): List<Event> =
         db.query("$SELECT WHERE supersedes = ? ORDER BY ts ASC, id ASC", listOf(id), ::row)
@@ -127,8 +130,9 @@ class SqliteLedger(private val db: SqlDriver) : Ledger {
      * length of one transaction, which is why it lives here and not in a caller: the
      * only code that may remove rows is the code that puts the trigger back.
      *
-     * The FTS index is external-content, so its rows are removed with the 'delete'
-     * command before the events go, or the index keeps the text we are purging.
+     * The FTS index is external-content: it reads the text back from the event to know
+     * what to take out. So its row goes before the event does, or the index keeps the
+     * words we are purging.
      */
     override fun forget(sourceApp: String, nowTs: Long): ForgetReport {
         val purged = db.query(
@@ -167,11 +171,7 @@ class SqliteLedger(private val db: SqlDriver) : Ledger {
             db.exec("DROP TRIGGER IF EXISTS events_no_delete")
             try {
                 for (id in doomed) {
-                    db.exec(
-                        "INSERT INTO events_fts(events_fts, rowid, text, actor) " +
-                            "SELECT 'delete', rowid, text, actor FROM events WHERE id = ?",
-                        listOf(id),
-                    )
+                    db.exec("DELETE FROM events_fts WHERE docid = (SELECT rowid FROM events WHERE id = ?)", listOf(id))
                     db.exec("DELETE FROM events WHERE id = ?", listOf(id))
                 }
             } finally {
@@ -215,14 +215,17 @@ class SqliteLedger(private val db: SqlDriver) : Ledger {
             "SELECT id, ts, source_app, channel, kind, actor, thread_id, text, structured, trust, raw_ref, supersedes FROM events"
 
         /**
-         * Turns free text into a conservative FTS5 query: each term quoted, joined with
-         * implicit AND. Users and models never write FTS syntax directly, so operators
-         * in the input are neutralised rather than interpreted.
+         * Turns free text into a conservative FTS4 query: each term a quoted phrase, joined
+         * with implicit AND. Users and models never write FTS syntax directly, so operators
+         * in the input are neutralised rather than interpreted. Quotes alone don't do that
+         * (`"boil*"` is still a prefix search), so only letters and digits go in, which is
+         * all the tokenizer keeps anyway. Null when there is nothing to look for.
          */
-        fun ftsQuery(text: String): String =
+        fun ftsQuery(text: String): String? =
             text.split(Regex("\\s+"))
-                .filter { it.isNotBlank() }
-                .joinToString(" ") { "\"" + it.replace("\"", "\"\"") + "\"" }
-                .ifBlank { "\"\"" }
+                .map { it.replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString(" ") { "\"$it\"" }
+                .ifEmpty { null }
     }
 }
