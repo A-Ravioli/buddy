@@ -9,6 +9,10 @@ angusMail = "2.0.3"
 compose = "1.7.3"
 robolectricAndroid = "16-robolectric-13921718"
 coroutines = "1.9.0"
+# The installable build for the emulator (core/android-app). Compose matches the compile check.
+agp = "8.10.1"
+androidxCompose = "1.7.8"
+androidxActivity = "1.9.3"
 
 [libraries]
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqliteJdbc" }
@@ -17,6 +21,7 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 anthropic-java = { module = "com.anthropic:anthropic-java", version.ref = "anthropic" }
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jackson" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 jakarta-mail-api = { module = "jakarta.mail:jakarta.mail-api", version.ref = "jakartaMail" }
 angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angusMail" }
 # The compile check for the system app (core/android-verify).
@@ -26,6 +31,11 @@ compose-foundation-desktop = { module = "org.jetbrains.compose.foundation:founda
 compose-ui-desktop = { module = "org.jetbrains.compose.ui:ui-desktop", version.ref = "compose" }
 compose-animation-desktop = { module = "org.jetbrains.compose.animation:animation-desktop", version.ref = "compose" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+android-gradle = { module = "com.android.tools.build:gradle", version.ref = "agp" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }
+androidx-compose-foundation = { module = "androidx.compose.foundation:foundation", version.ref = "androidxCompose" }
+androidx-compose-animation = { module = "androidx.compose.animation:animation", version.ref = "androidxCompose" }
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

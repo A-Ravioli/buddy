@@ -1,68 +1,120 @@
 # buddy
 
-<p align="center"><img src="docs/shots/wordmark.png" width="640" alt="Buddy, with the orange creature standing in for the u, over the line Someone's on it"></p>
+**A phone that is someone.**
 
-**The phone you never have to look at.**
-
-buddy is an agent-first version of Android. Instead of a grid of apps that each demand
-attention, the phone runs a single always-on agent that reads everything the apps
-produce, holds the full context of your life, and acts on your behalf. Email, messages,
-calendar, deliveries, bills, bookings, social: handled in the background. You hear from
-the phone only when it needs a decision from you, and it tries to make that rare.
+buddy is an agent-first version of Android. There is an ordinary Android phone in there, with
+all its apps, but what you hold is a creature. He reads what the apps produce, holds the
+context of your life, and uses the phone for you: in the background, on a screen of his own.
+You can watch him do it, talk to him while he does, or take it off him. And when you would
+rather do something yourself, the phone is right behind him.
 
 ## What it looks like
 
 Nothing below is a mockup. `core/android-shots` draws the real screens from the app's own
-source on a host, so these are the screens the phone draws, rendered by the same code.
+source on a host, so these are the screens the phone draws, rendered by the same code. The app
+he is using is made up, so as not to borrow anyone's.
 
 <table>
 <tr>
-<td width="50%" align="center"><img src="docs/shots/wake.gif" width="260" alt="The first run: a black rounded square melts into a scalloped blob, fills with orange dot by dot, opens two eyes, meets the other creatures, and becomes the vowel in the name Buddy, over the line Someone's on it"></td>
-<td width="50%" align="center"><img src="docs/shots/work.gif" width="260" alt="buddy at home: he looks about, listens with ripples spreading off him, turns while he works, and smiles over a tick when it is done"></td>
+<td width="50%" align="center"><img src="docs/shots/alive.gif" width="260" alt="buddy filling the screen: he drifts, blinks and looks about, follows a finger with his eyes, leans out towards it, and dents where it touches him"></td>
+<td width="50%" align="center"><img src="docs/shots/use.gif" width="260" alt="Asked to book a table, buddy turns while he works; Watch is pressed and the app fills the phone with his light glowing round its edge; he hops in, taps through it, stops to ask before reserving, and comes back to say it is booked"></td>
 </tr>
 <tr>
-<td align="center"><b>The first run.</b> A black square melts into him, fills with colour, and opens its eyes. Someone's on it.</td>
-<td align="center"><b>At home.</b> He looks about, listens, turns while he works, and smiles when it is done.</td>
+<td align="center"><b>He is the phone.</b> He drifts, breathes and looks about. His eyes follow your finger; his body reaches for it, and gives when you touch him.</td>
+<td align="center"><b>He uses it for you.</b> Ask, and he gets on with it in the background. Press Watch, and the phone is his while you look on.</td>
 </tr>
 </table>
 
-### An empty screen is his
+### There is no home screen, there is him
 
-![Nothing needs you; the morning brief with two decisions; a chat](docs/shots/home.png)
+![Nothing going on; something that needs you; a reply to send](docs/shots/home.png)
 
-Left: the usual state, which is nothing needing you, so there is only him and a line saying
-how things stand. Middle: the morning brief, with a calendar decision and a reply to a
-close contact, each one tap to resolve; he shrinks and goes to sit on the card that is
-waiting. Right: talking to him.
+No header, no clock of ours, no list. Left: the usual state, which is nothing needing you.
+Middle and right: when something does, he fetches it, one thing at a time, and sits on it until
+it is settled.
 
-![Watching you type, listening, working, done](docs/shots/talking.png)
+### There is one of him
 
-He watches the words as you type them. Hold him or the microphone and he listens until you
-let go; tap the microphone and he listens until you stop. He turns while he works, eyes down
-on the job, and a tick means it is done. If he heard nothing, there is no tick.
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/shots/trip.gif" width="260" alt="buddy at home; your apps open and he looks up, crouches, leaps and lands small in the corner; an app opens and he jumps out over it to the edge of the screen; tapped, he jumps back and is big again"></td>
+<td width="50%" align="center"><img src="docs/shots/perch.gif" width="260" alt="The edge of a card shows at the foot of the screen; buddy jumps down onto it and it springs up with him riding on top"></td>
+</tr>
+<tr>
+<td align="center"><b>He is always somewhere.</b> Home, your apps, out over one of them, and back, without once disappearing.</td>
+<td align="center"><b>He does things to the screen.</b> The card comes up because he jumped on it.</td>
+</tr>
+</table>
+
+He never pops in or fades out. His eyes go where he is going, he gathers himself, he leaps in
+an arc and lands with his weight. On a screen about something else he has a seat in the corner;
+over another app he is at the edge, where you last left him. Lists sway him as they scroll past,
+and when he taps something in an app, his landing is the tap. The screen never waits for him:
+it answers your finger at once, and he catches up.
+
+What he does when nothing is going on has reasons. He is pleased for a while after finishing a
+job, and livelier for it. He looks up just before a notification arrives, because he saw it
+first, and when you pick up the phone. Towards your quiet hours his lids get heavy; inside them
+he yawns and is soon asleep. Mostly he is still. Turn animations off in Settings and he stays
+exactly where he belongs.
+
+![Tapped, he says how things stand; listening; watching you type; at work](docs/shots/talking.png)
+
+Tap him and he says how things stand. Hold him, or the microphone, and he listens, and his
+whole body moves with your voice. Type and he watches the words. What he says comes up under
+him and goes again once it has been read.
+
+### He uses the apps, and you can watch
+
+![Working in the background; watching him in the app; asking before he commits you](docs/shots/using.png)
+
+Left: he works on a second display with no glass, so nothing you are doing is interrupted, and
+there is a button to watch. Middle: watching. The app fills the phone, live, and he is the
+cursor in it. His light runs round the edge of the glass for as long as he has hold of it, flares
+when he touches something, and deepens at the foot, where the controls are: say "Friday, not
+Thursday" and he changes course; take over and the app comes to your own screen exactly as it
+is, and he carries on when you hand it back; or leave him to it. Right: before anything that commits you (sending,
+paying, booking, deleting) he stops and asks. The button he shows you says what the app's own
+button says, not his account of it.
+
+What he may not do is code, not a prompt (`core/automation`, `Pilot` and `Guard`): no
+committing tap without a yes to that one tap, no yes carried over to a screen that has changed,
+and nothing secret typed, ever. Passwords, codes and cards are yours to enter; he hands you the
+app at the right place and waits.
+
+### The phone is still there
+
+![Every app; calls; texts; a conversation](docs/shots/phone.png)
+
+The mark at the lower left is the phone underneath: every app, calls, texts, the camera and
+settings, by hand. Go into an app and he jumps out over it, small, at the edge of the screen.
+Tap him to go back, hold him to talk from where you are, drag him out of the way.
+
+![A call ringing, and a call in progress](docs/shots/call.png)
+
+buddy holds the dialer role, so this is the only call screen on the device. People who matter
+arrive by name, from the entity graph; everyone else arrives honestly as a number.
 
 ### Two eyes and a soft body
 
 <table>
 <tr>
-<td width="50%" align="center"><img src="docs/shots/perch.gif" width="240" alt="The morning brief arrives needing you: buddy walks to the calendar card and perches on its corner, looking at it"></td>
+<td width="50%" align="center"><img src="docs/shots/moods.gif" width="240" alt="buddy moving through every expression, each one easing into the next"></td>
 <td width="50%" align="center"><img src="docs/shots/toss.gif" width="240" alt="buddy is picked up and thrown: he bounces off the walls, lands with a squash, is dizzy for a moment and goes back to the middle"></td>
 </tr>
 <tr>
-<td align="center"><b>Something needs you.</b> He walks to the card and perches on its corner, looking at it.</td>
-<td align="center"><b>Touch.</b> Tap him and he reacts; pick him up and he dangles; throw him and he bounces, is dizzy, and comes home.</td>
+<td align="center"><b>Every face.</b> Each one eases into the next.</td>
+<td align="center"><b>Touch.</b> Poke him and he gives; pick him up and he dangles; throw him and he bounces, is dizzy, and comes home.</td>
 </tr>
 </table>
 
 ![All sixteen of buddy's faces: eight moods and eight reactions](docs/shots/expressions.png)
 
-<p align="center"><img src="docs/shots/moods.gif" width="240" alt="buddy moving through every expression, each one easing into the next"></p>
-
-He has no mouth and no brows. Everything he says, he says with his eyes, his shape and how
-he moves: the eyes travel as if they were on a ball, the far one narrowing, and his edges
-soften when he listens or sleeps. Eight faces say what he is doing (resting, listening,
-working, done, needs you, holding, unsure, asleep); the other eight are reactions that pass
-in a second or two. Every change between them is eased, so nothing pops.
+He has no mouth and no brows. Everything he says without words, he says with his eyes, his
+shape and how he moves. The eyes travel as if they were on a ball, the far one narrowing; his
+outline is never quite still; tip the phone and he leans to keep his balance. Eight faces say
+what he is doing (resting, listening, working, done, needs you, holding, unsure, asleep); the
+other eight are reactions that pass in a second or two. Nothing pops.
 
 ### He has company
 
@@ -71,20 +123,18 @@ in a second or two. Every change between them is eased, so nothing pops.
 Each kind of thing he handles has a companion with its own shape and colour, the same
 everywhere it appears. Red is kept for emergencies. They blink and glance about too.
 
-![Everything buddy did, each with the companion it belongs to; and the screen where you meet them](docs/shots/timeline.png)
+![What is coming and everything buddy did, each with the companion it belongs to; and the screen where you meet them](docs/shots/timeline.png)
 
-Left, everything he did, with an undo on each line. Right, the
-playground (long-press the name), where you can also choose light or dark.
+Left: what is coming, and everything he did, with an undo on each line that has one. Right:
+where you meet him properly, and choose light or dark.
 
 ### In the dark he is black and white
 
-![The quiet home, the brief and the timeline in the dark look](docs/shots/dark.png)
+![The quiet home, something needing you, watching him in an app, and the phone, in the dark look](docs/shots/dark.png)
 
-The look follows the phone's dark mode. In the light he is orange on warm paper; in the
-dark, white on black with his eyes cut out of him. Either way the interface is only ink and
-paper, and the colour belongs to the creatures: the companions keep theirs in the dark.
-
-![A chat, buddy working, a call ringing and a setup step, in the dark look](docs/shots/dark-more.png)
+The look follows the phone's dark mode. In the light he is orange on warm paper; in the dark,
+white on black with his eyes cut out of him. Either way the interface is only ink and paper,
+and the colour belongs to the creatures.
 
 ### A locked phone says one thing
 
@@ -94,44 +144,39 @@ Whether anything needs you, and that is all: no clock, no notification list, no 
 At rest he breathes and blinks; when something is waiting his eyes go wide and there is a
 mark beside him; during quiet hours they are shut. No count, no preview, no sender.
 
-<p align="center"><img src="docs/shots/boot.gif" width="300" alt="Power-on: a white square on black melts into buddy and his eyes open"></p>
+### Waking up and moving in
 
-The boot animation is drawn by the same rig, and ends on the frame the lock screen starts
-with.
-
-### The phone is still a phone
-
-![A call ringing, and a call in progress](docs/shots/call.png)
-
-buddy holds the dialer role and there is no phone app in the image, so this is the only
-call screen on the device. People who matter arrive by name, from the entity graph;
-everyone else arrives honestly as a number.
-
-### Moving in
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/shots/wake.gif" width="240" alt="The first run: a black rounded square melts into a scalloped blob, fills with orange dot by dot, opens two eyes, looks about, meets the other creatures, and turns to you"></td>
+<td width="50%" align="center"><img src="docs/shots/boot.gif" width="280" alt="Power-on: a white square on black melts into buddy and his eyes open"></td>
+</tr>
+<tr>
+<td align="center"><b>The first run.</b> A black square melts into him, fills with colour, and opens its eyes.</td>
+<td align="center"><b>Power-on.</b> Drawn by the same code, ending on the frame the lock screen starts with.</td>
+</tr>
+</table>
 
 ![Four steps of the walk-through: Hi, getting online, your apps, and how much rope](docs/shots/onboarding.png)
 
+![Four more steps: choosing a PIN, your people, learning your voice, and quiet hours](docs/shots/onboarding-more.png)
+
 There is no setup wizard: buddy is it. He gets the phone online, takes the first PIN that
-the ledger's key is bound to, and hands you the two things no app can do for anyone —
+the ledger's key is bound to, and hands you the two things no app can do for anyone:
 carrying your number over and signing in. Everything else about you he works out by
 reading what is already on the phone.
 
-![Four more steps: choosing a PIN, your people, learning your voice, and quiet hours](docs/shots/onboarding-more.png)
+### What has and hasn't been tried
 
-### What it is made of
+He runs on stock Android 16 in the emulator ([try him](#try-him-on-a-virtual-phone)). There he
+has opened real apps, tapped and typed in them on his hidden screen with the real one
+left alone, stopped to ask before a tap that counts, and handed an app over with what he had
+typed still in it. Those moves were scripted: the loop has not been run against the real model.
 
-- **One creature, drawn once.** The app, the lock screen and the boot animation share the
-  same drawing code (`surface/creature/rig`), so he is the same everywhere.
-- **Shapes that melt.** There are twelve silhouettes, and any one can turn into any other. That is how
-  a black square becomes him in the first run.
-- **A halftone skin.** Five flat colours dithered into each other, never blended.
-- **One set of parts.** Floating pills, buttons that give under the finger, and one family of
-  round line icons (`surface/kit`).
-- **One typeface.** [Geist](https://github.com/vercel/geist-font), bundled under the SIL Open
-  Font License.
-
-He has been drawn and tested on a host but not yet run on a phone: frame rate, battery and
-the microphone gesture still need checking there.
+Nothing has run on a real phone. Check there first: frame rate with him filling the screen,
+battery, how long he takes between moves, and whether text from other apps reaches him, which
+the emulator can't show. Apps that mark their windows secure, as many banks do, will be black
+to him, and he will hand those to you.
 
 <details>
 <summary>Rendering these yourself</summary>
@@ -193,6 +238,7 @@ The plan lives in `docs/`; Phase 0 code is under way. Read the plan in order:
 | `core/android` | The buddy system app, including the surface (the chat, the creature, onboarding). Built by Soong inside the GrapheneOS tree. |
 | `core/android-verify` | Compiles the system app on the host against the full framework jar and the Compose API, and runs its JVM-testable parts, so CI catches errors in it without the platform tree. |
 | `core/android-shots` | Draws the app's screens on the host from the same sources, which is where the images above come from. Opt-in with `-Pshots`. |
+| `core/android-app` | The same app as an installable APK, for the Android emulator. Opt-in with `-Papp`; `platform/emulator/run.sh` drives it. |
 | `platform/` | Product config, overlays, permissions, SELinux, patch specs, build scripts. |
 | `Android.bp` | Soong modules for the app and its config, read when this repo is `vendor/buddy`. |
 
@@ -203,6 +249,17 @@ Run the JVM tests, and the compile check for the system app, anywhere with a JDK
 ```
 ./gradlew build
 ```
+
+### Try him on a virtual phone
+
+With Android Studio installed, on a Mac or Linux:
+
+```
+platform/emulator/run.sh
+```
+
+It makes a virtual Android 16 phone, builds buddy, installs him and makes him the phone.
+[platform/emulator/README.md](platform/emulator/README.md) says what that does and doesn't show.
 
 ## The one-paragraph version
 

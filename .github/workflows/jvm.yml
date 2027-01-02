@@ -18,7 +18,7 @@ jobs:
       - name: Build and test every JVM module
         run: ./gradlew --no-daemon -Dkotlin.compiler.execution.strategy=in-process build -x :eval:replay:distTar -x :eval:replay:distZip -x :eval:metrics:distTar -x :eval:metrics:distZip
       - name: Shell script syntax
-        run: bash -n platform/scripts/*.sh
+        run: for f in platform/scripts/*.sh platform/emulator/*.sh; do bash -n "$f" || exit 1; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

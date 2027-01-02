@@ -208,7 +208,7 @@ class RigTest {
 
     @Test
     fun `the skin is solid in the middle, lit at the rim and only ever its own colours`() {
-        for (cells in listOf(24, 40, 60, 88)) {
+        for (cells in listOf(32, 52, 78, 114)) {
             val px = Dither.pixels(Skin.ORANGE, cells)
             assertEquals(cells * cells, px.size)
             assertTrue(px.all { it in Skin.ORANGE.ramp })
@@ -220,7 +220,7 @@ class RigTest {
         // By the end it covers the body. (The image's corners are outside it and never drawn.)
         val nearly = Dither.arriving(Skin.ORANGE, 60, 0.999f, black)
         for (i in nearly.indices) {
-            val inBody = kotlin.math.hypot(i % 60 - 29.5f, i / 60 - 29.5f) < 60 * RigLayout.BODY_RADIUS / RigLayout.UNITS
+            val inBody = kotlin.math.hypot(i % 60 - 29.5f, i / 60 - 29.5f) < 60 * RigLayout.BODY_RADIUS / Dither.SPAN
             if (inBody) assertTrue(nearly[i] != black, "a hole at ${i % 60}, ${i / 60}")
         }
     }

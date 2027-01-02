@@ -10,6 +10,12 @@ fun lerp(a: Body, b: Body, t: Float): Body = Body(
     lean = lerp(a.lean, b.lean, t),
     shapes = ShapeMix.lerp(a.shapes, b.shapes, t),
     spin = lerp(a.spin, b.spin, t),
+    wobble = lerp(a.wobble, b.wobble, t),
+    phase = lerp(a.phase, b.phase, t),
+    pullX = lerp(a.pullX, b.pullX, t),
+    pullY = lerp(a.pullY, b.pullY, t),
+    dentX = lerp(a.dentX, b.dentX, t),
+    dentY = lerp(a.dentY, b.dentY, t),
 )
 
 fun lerp(a: Eye, b: Eye, t: Float): Eye = Eye(

@@ -2,44 +2,33 @@ package buddy.android.surface.onboarding
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.inset
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import buddy.android.surface.creature.drawPose
 import buddy.android.surface.creature.rig.Expression
 import buddy.android.surface.creature.rig.pose
 import buddy.android.surface.creature.rig.shaped
 import buddy.android.surface.creature.stage.alive
-import buddy.android.surface.kit.Wordmark
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.SurfaceDomain
-import buddy.android.surface.theme.Type
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -66,24 +55,13 @@ fun WakeScreen(onDone: () -> Unit) {
     }
 
     val film = WakeFilm.at(ms)
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    var slot by remember { mutableStateOf<Rect?>(null) }
     val kin = remember(p) { SurfaceDomain.entries.map(p::kin) }
 
     // The same box StepStage lays itself out in.
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding()
-            .onGloballyPositioned { origin = it.positionInRoot() },
+        Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding(),
     ) {
         val scale = maxWidth / 390.dp
-        Column(
-            Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Wordmark((96 * scale).sp, Modifier.alpha(film.words), pose = null) { slot = it }
-            BasicText("Someone’s on it.", style = Type.voice.copy(color = p.muted, fontSize = 22.sp), modifier = Modifier.alpha(film.tagline))
-        }
         Canvas(Modifier.fillMaxSize()) {
             val place = Place.centre
             val big = place.size.toPx() * scale
@@ -103,9 +81,8 @@ fun WakeScreen(onDone: () -> Unit) {
                 }
             }
 
-            val spot = slot?.let { lerp(home, it.translate(-origin), film.name) } ?: home
             val pop = overshoot(film.appear)
-            if (pop > 0f) at(spot.scaled(pop)) {
+            if (pop > 0f) at(home.scaled(pop)) {
                 drawPose(film.pose, p.skin, p.eye.copy(alpha = film.eyes), p.text, arrived = film.skin, under = p.text)
             }
         }

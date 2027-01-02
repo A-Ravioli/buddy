@@ -50,6 +50,11 @@ include(":core:android-verify")
 //   ./gradlew -Pshots :core:android-shots:run --args=/tmp/shots
 if (providers.gradleProperty("shots").isPresent) include(":core:android-shots")
 
+// buddy as an installable APK, for the Android emulator. Opt-in, because it needs the Android
+// SDK and Google's Maven, which nothing else here does. platform/emulator/run.sh drives it:
+//   ./gradlew -Papp :core:android-app:assembleDebug
+if (providers.gradleProperty("app").isPresent) include(":core:android-app")
+
 // Draws the boot animation from the same face geometry and packs the zip the image ships.
 // Pure JVM, so it stays in the default build:
 //   ./gradlew :platform:bootanimation:bootAnimation

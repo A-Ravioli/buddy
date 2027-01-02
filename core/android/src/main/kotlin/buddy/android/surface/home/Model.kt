@@ -3,15 +3,12 @@ package buddy.android.surface.home
 import buddy.android.surface.theme.SurfaceDomain
 
 /**
- * What the chat can hold. Every escalation is a decision with buddy's recommendation and
- * one tap to resolve. Everything else is a receipt you can undo.
+ * Something that needs the person: a decision with buddy's recommendation and one tap to
+ * resolve. He brings them one at a time. What didn't need them is in the timeline.
  */
 sealed interface ChatItem {
     val id: String
 }
-
-data class BuddySays(override val id: String, val text: String) : ChatItem
-data class UserSays(override val id: String, val text: String, val viaEarbuds: Boolean = false) : ChatItem
 
 data class Decision(
     override val id: String,
@@ -45,12 +42,6 @@ data class Hold(
     val now: String,
 ) : ChatItem
 
-data class RecallLine(val text: String, val source: String)
-data class Recall(override val id: String, val lines: List<RecallLine>, val actions: List<String>) : ChatItem
-
-data class HandledRow(val domain: SurfaceDomain, val label: String, val text: String)
-data class Handled(override val id: String, val since: String, val rows: List<HandledRow>) : ChatItem
-
 /**
  * Something only the user can do, inside an app: a bank wanting a face, a login that
  * expired, a screen that moved under a recipe. buddy opens the app; the user does the one
@@ -66,10 +57,6 @@ data class HandOver(
     val later: String = "Not now",
 ) : ChatItem
 
-data class Receipt(override val id: String, val domain: SurfaceDomain, val text: String, val fix: String = "Fix it") : ChatItem
-
-data class ComingUp(override val id: String, val rows: List<Pair<String, String>>) : ChatItem
-
 enum class Affordance { UNDO, FIX, LISTEN, KEPT }
 
 data class TimelineEntry(
@@ -81,25 +68,35 @@ data class TimelineEntry(
     val affordance: Affordance?,
 )
 
+/** The last thing said, and what he said back. [reply] is null while he is thinking about it. */
+data class Exchange(val said: String, val reply: String?)
+
 /** Everything the surface draws. Built by SurfaceStore from the ledger and the last plan. */
 data class SurfaceState(
+    /** What needs the person, most pressing first. */
     val items: List<ChatItem> = emptyList(),
     val timeline: List<TimelineEntry> = emptyList(),
-    /** One line for the header: when the last brief was. */
-    val status: String = "",
+    /** The newest brief, in his words. */
+    val brief: String = "",
+    val exchange: Exchange? = null,
     val handledToday: Int = 0,
-    val nextUp: String = "",
+    val upcoming: List<String> = emptyList(),
     /** The ledger opens after the first unlock; until then there is nothing to show. */
     val locked: Boolean = false,
 ) {
-    val needsYou: Int get() = items.count { it.needsYou }
+    /** The one he is asking about now. */
+    val asking: ChatItem? get() = items.firstOrNull().takeIf { !locked }
 
-    /** Nothing to read or answer, so the screen is his: he sits in the middle of it, large. */
-    val quiet: Boolean get() = locked || (needsYou == 0 && items.none { it is UserSays })
-
-    /** The card needing you that the creature walks to: the first one in the chat, or null. */
-    val focusAnchorId: String? get() = items.firstOrNull { it.needsYou }?.id
+    /** How things stand, if you ask him by tapping him. */
+    val standing: String
+        get() = buildString {
+            append(
+                when (handledToday) {
+                    0 -> "All quiet."
+                    1 -> "All quiet. I did one thing for you today."
+                    else -> "All quiet. I did $handledToday things for you today."
+                },
+            )
+            upcoming.firstOrNull()?.let { append(" Next up: ").append(it.trimEnd('.')).append('.') }
+        }
 }
-
-/** Cards that wait on the user; each is a creature anchor under its id. */
-val ChatItem.needsYou: Boolean get() = this is Decision || this is SuggestedReply || this is Hold || this is HandOver

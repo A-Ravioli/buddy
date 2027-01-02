@@ -24,6 +24,7 @@
     <!-- Moving in: showing the user which accounts the phone already has. -->
     <uses-permission android:name="android.permission.GET_ACCOUNTS" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -43,12 +44,25 @@
     <!-- Phase 3: input injection (signature, held by the platform-signed app) and the voice session. -->
     <uses-permission android:name="android.permission.INJECT_EVENTS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- buddy using apps on a screen of his own (automation/BackgroundScreen.kt): a display
+         that takes real touches (signature), and starting apps on it while the person is
+         somewhere else (signature|privileged, listed in privapp-permissions-buddy.xml). -->
+    <uses-permission android:name="android.permission.ADD_TRUSTED_DISPLAY" />
+    <!-- Keeps the keyboard for that display off the real one. -->
+    <uses-permission android:name="android.permission.INTERNAL_SYSTEM_WINDOW" />
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+    <!-- buddy over other apps, as the way back to him (surface/overlay/Bubble.kt). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Every app on the phone, which he can't open or name without this: an app is otherwise
+         told only about a handful of the others. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- First-run setup. buddy replaces the setup wizard (dropped from the build in
          Android.bp), so it does the wizard's work inside its own walk-through: join a
          network, set the first lock credential, and tell the framework setup is done.
          All signature or signature|privileged, held by the platform-signed app. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.NETWORK_SETUP_WIZARD" />
     <uses-permission android:name="android.permission.ACCESS_KEYGUARD_SECURE_STORAGE" />

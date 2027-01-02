@@ -100,6 +100,31 @@ class SqliteLedgerTest {
         assertEquals(emptyList<Event>(), ledger.search("   "))
     }
 
+    /** Android's SQLite is built with FTS4 and no FTS5; the one these tests run on has both. */
+    @Test
+    fun `it opens on a SQLite without FTS5`() {
+        val asOnThePhone = object : SqlDriver by db {
+            override fun exec(sql: String, args: List<Any?>) {
+                if (sql.contains("fts5", ignoreCase = true)) throw SQLException("no such module: fts5")
+                db.exec(sql, args)
+            }
+        }
+        db.exec("DROP TABLE events_fts")
+        db.exec("DROP TRIGGER events_fts_insert")
+        val phone = SqliteLedger(asOnThePhone)
+        phone.append(event(1_700_000_001_000, text = "the boiler needs a new pump"))
+        assertEquals(1, phone.search("boiler").size)
+    }
+
+    @Test
+    fun `search takes punctuation and wildcards as text`() {
+        ledger.append(event(1_700_000_001_000, text = "call +1 555-0142 about the boiler", actor = "pete@example.com"))
+        for (q in listOf("boiler?", "\"boiler\"", "555-0142", "pete@example.com", "-boiler", "^call")) {
+            assertEquals(1, ledger.search(q).size, q)
+        }
+        for (q in listOf("boil*", "boiler NOT call", "nothing:boiler", "?!", "")) assertEquals(0, ledger.search(q).size, q)
+    }
+
     @Test
     fun `update and delete are rejected by the database itself`() {
         val e = event(1_700_000_000_000)

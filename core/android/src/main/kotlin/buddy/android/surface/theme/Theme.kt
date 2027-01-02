@@ -45,8 +45,6 @@ object Type {
     val cta = style(17, 21, FontWeight.Medium, -0.2)
     /** A screen's name in its header. */
     val header = style(17, 22, FontWeight.Medium, -0.2)
-    /** The name. Sized where it is used. */
-    val wordmark = style(20, 24, FontWeight.SemiBold)
 }
 
 @Composable

@@ -7,23 +7,33 @@ import buddy.android.surface.creature.rig.Pose
 import buddy.android.surface.creature.rig.blinked
 import buddy.android.surface.creature.rig.breathing
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.random.Random
 
 /**
  * The stage's last step before painting, pure so it can be tested: the animated expression
- * pose with the frame's body (squash, lean), gaze and [spin] on top, then breath and blink.
+ * pose with the frame's body (squash, lean), gaze and [spin] on top, what he feels ([soft], [senses]), then breath and blink.
  */
-fun stagePose(animated: Pose, frame: CreatureFrame, clockMs: Long, lid: Float, spin: Float = 0f): Pose =
+fun stagePose(
+    animated: Pose, frame: CreatureFrame, clockMs: Long, lid: Float, spin: Float = 0f,
+    soft: SoftBody? = null, senses: Senses = Senses.NONE,
+): Pose =
     animated.copy(
         body = animated.body.copy(
-            squashX = animated.body.squashX * frame.squashX,
-            squashY = animated.body.squashY * frame.squashY,
-            lean = animated.body.lean + frame.lean,
+            // His voice is his whole body: he swells with yours as you talk.
+            squashX = animated.body.squashX * frame.squashX * (1f + 0.05f * senses.voice),
+            squashY = animated.body.squashY * frame.squashY * (1f + 0.07f * senses.voice),
+            lean = animated.body.lean + frame.lean + senses.tilt,
+            wobble = 0.05f * senses.voice,
+            pullX = soft?.reach?.x ?: 0f,
+            pullY = soft?.reach?.y ?: 0f,
+            dentX = soft?.dent?.x ?: 0f,
+            dentY = soft?.dent?.y ?: 0f,
         ),
         gazeX = (animated.gazeX + frame.gazeX).coerceIn(-1f, 1f),
         gazeY = (animated.gazeY + frame.gazeY).coerceIn(-1f, 1f),
     )
-        .alive(frame.expression, clockMs, lid, spin)
+        .alive(frame.expression, clockMs, max(lid, frame.lid), spin)
 
 /**
  * What never stops, on top of any pose: breath, blinks, the turning body and, at work, eyes
@@ -33,6 +43,7 @@ fun Pose.alive(expression: Expression, clockMs: Long, lid: Float, spin: Float = 
     val asleep = expression == Expression.ASLEEP
     val period = if (asleep) SLEEP_BREATH_MS else BREATH_MS
     var p = breathing((clockMs % period) / period.toFloat())
+    p = p.copy(body = p.body.copy(wobble = p.body.wobble + if (asleep) 0.006f else 0.014f, phase = clockMs / 1000f))
     if (!asleep && lid > 0f) p = p.blinked(lid)
     if (spin != 0f) p = p.copy(body = p.body.copy(spin = p.body.spin + spin))
     if (expression == Expression.WORKING) {

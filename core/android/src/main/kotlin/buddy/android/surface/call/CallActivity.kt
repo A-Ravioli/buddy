@@ -7,6 +7,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import buddy.android.surface.SurfacePrefs
+import buddy.android.surface.overlay.Bubble
 import buddy.android.surface.theme.BuddyTheme
 import buddy.android.surface.theme.Palettes
 
@@ -17,6 +18,12 @@ import buddy.android.surface.theme.Palettes
  * It closes itself when the call ends rather than leaving a screen nobody dismissed.
  */
 class CallActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        // A call is the whole screen; he is already on it.
+        Bubble.hide()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)

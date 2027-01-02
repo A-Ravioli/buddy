@@ -26,9 +26,9 @@ import buddy.android.surface.kit.ScreenHeader
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Type
 
-/** Every action, with its reason and an undo. The trust surface. */
+/** What is coming, then every action with its reason and an undo. The trust surface. */
 @Composable
-fun TimelineScreen(entries: List<TimelineEntry>, onBack: () -> Unit, onUndo: (String) -> Unit) {
+fun TimelineScreen(entries: List<TimelineEntry>, upcoming: List<String> = emptyList(), onBack: () -> Unit, onUndo: (String) -> Unit) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding()) {
         ScreenHeader("What I did", onBack, Modifier.creatureAvoid()) {
@@ -39,6 +39,14 @@ fun TimelineScreen(entries: List<TimelineEntry>, onBack: () -> Unit, onUndo: (St
             contentPadding = PaddingValues(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(26.dp),
         ) {
+            if (upcoming.isNotEmpty()) {
+                item(key = "upcoming") {
+                    Column(Modifier.creatureAvoid(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BasicText("Coming up", style = Type.chip.copy(color = p.muted))
+                        upcoming.forEach { BasicText(it, style = Type.body.copy(color = p.text)) }
+                    }
+                }
+            }
             items(entries, key = { it.id }) { e ->
                 Row(Modifier.fillMaxWidth().creatureAvoid(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     DomainMark(e.domain, size = 32.dp)

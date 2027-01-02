@@ -61,7 +61,7 @@ stable. Volatile detail lives in the entity graph and is retrieved per task.
 
 ### Retrieval index
 
-Full-text (SQLite FTS5) over event content, plus embeddings (on-device model, stored
+Full-text (SQLite FTS4) over event content, plus embeddings (on-device model, stored
 with `sqlite-vec`) over events, threads, and commitments. Cognition never gets the whole
 ledger; it gets a **context slice** built by:
 

@@ -35,7 +35,13 @@ The interaction model inverts.
 | The user opens an app to do a task | The user states an outcome; the agent picks the app |
 | Context lives in each app's silo | Context lives in one on-device ledger the agent owns |
 | Automation is per-app and rule-based | Automation is cross-app and judgement-based |
-| Screen is the primary surface | Voice, earbud, watch, and a single escalation screen |
+| Screen is the primary surface | Him: by voice, earbud and watch, and on the screen as the whole of it |
+
+What you hold is a creature, not a launcher with an assistant in it. He is the interface and,
+as far as it feels, the device: at rest the screen is just him. Under him is an ordinary
+Android phone, and he uses it for you, on a display of his own, the way you would. You can
+watch, talk over him, or take it off him, and you can always go behind him and use the phone
+yourself.
 
 Apps do not go away. They are still the things that talk to the outside world, and they
 still exist for the moments you want to look at something. But they are demoted from

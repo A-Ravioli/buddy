@@ -46,15 +46,18 @@ object Dither {
     const val STEP_DEGREES = 5f
     const val STEPS = 36
 
+    /** How many face units the image spans, centred: wider than the face, since a pulled body leaves it. */
+    const val SPAN = 52f
+
     /** Which image shows the light turned by [spin] degrees. */
     fun step(spin: Float): Int = ((spin / STEP_DEGREES).roundToInt() % STEPS + STEPS) % STEPS
 
-    /** How many cells across the 40-unit face to use when it is [px] pixels wide: fewer when small, so the dots stay dots. */
+    /** How many cells across the image when the 40-unit face is [px] pixels wide: fewer when small, so the dots stay dots. */
     fun cells(px: Float): Int = when {
-        px >= 300f -> 88
-        px >= 170f -> 60
-        px >= 96f -> 40
-        else -> 24
+        px >= 300f -> 114
+        px >= 170f -> 78
+        px >= 96f -> 52
+        else -> 32
     }
 
     /** [cells] x [cells] ARGB pixels, row by row. */
@@ -88,7 +91,7 @@ object Dither {
 
     /** Cell [i]'s centre, -1..1 across the resting body. */
     private fun unit(i: Int, cells: Int): Float =
-        ((i + 0.5f) / cells * RigLayout.UNITS - RigLayout.CENTRE) / RigLayout.BODY_RADIUS
+        ((i + 0.5f) / cells - 0.5f) * SPAN / RigLayout.BODY_RADIUS
 
     /** How lit a point is, in ramp levels: 0 is the solid middle. */
     private fun light(x: Float, y: Float): Float {

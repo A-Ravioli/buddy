@@ -4,6 +4,8 @@ import org.w3c.dom.Node
 import java.awt.Color as AwtColor
 import java.awt.Rectangle
 import java.awt.RenderingHints
+import java.awt.TexturePaint
+import java.awt.geom.RoundRectangle2D
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferByte
 import java.awt.image.IndexColorModel
@@ -48,6 +50,23 @@ fun BufferedImage.cropped(x: Int, y: Int, w: Int, h: Int): BufferedImage {
     return out
 }
 
+/** The screen in a phone: its corners rounded off, [corner] of its width, and a thin black edge round it. */
+fun BufferedImage.inPhone(corner: Float = 44f / 390f, edge: Float = 9f / 390f, around: AwtColor = AwtColor(0xE4, 0xE0, 0xDA)): BufferedImage {
+    val e = (width * edge).roundToInt()
+    val r = width * corner
+    val out = BufferedImage(width + 2 * e, height + 2 * e, BufferedImage.TYPE_INT_RGB)
+    val g = out.createGraphics()
+    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+    g.color = around
+    g.fillRect(0, 0, out.width, out.height)
+    g.color = AwtColor(0x0B, 0x0B, 0x0C)
+    g.fill(RoundRectangle2D.Float(0f, 0f, out.width.toFloat(), out.height.toFloat(), 2 * (r + e), 2 * (r + e)))
+    g.paint = TexturePaint(this, Rectangle(e, e, width, height))
+    g.fill(RoundRectangle2D.Float(e.toFloat(), e.toFloat(), width.toFloat(), height.toFloat(), 2 * r, 2 * r))
+    g.dispose()
+    return out
+}
+
 /** Screens side by side, each [panel] px wide, on the a warm grey with a [gap] around every one. */
 fun panels(images: List<BufferedImage>, panel: Int, gap: Int = 24): BufferedImage {
     val scaled = images.map { it.scaledTo(panel) }
@@ -72,9 +91,9 @@ fun BufferedImage.writePng(file: File) {
  * hundredths, so each delay is rounded and the rounding carried into the next frame,
  * which keeps the total running time true.
  */
-fun writeGif(file: File, images: List<BufferedImage>, delaysMs: List<Int>) {
+fun writeGif(file: File, images: List<BufferedImage>, delaysMs: List<Int>, dither: Boolean = false) {
     require(images.isNotEmpty())
-    val frames = indexed(images)
+    val frames = indexed(images, dither)
     file.parentFile.mkdirs()
     val writer = ImageIO.getImageWritersByFormatName("gif").next()
     file.delete()
@@ -127,8 +146,18 @@ fun writeGif(file: File, images: List<BufferedImage>, delaysMs: List<Int>) {
  * Every frame on one palette of the commonest colours, so a patch drawn over the last frame
  * matches what is around it exactly.
  */
-private fun indexed(images: List<BufferedImage>): List<BufferedImage> {
+private fun indexed(images: List<BufferedImage>, dither: Boolean): List<BufferedImage> {
     val pixels = images.map { it.getRGB(0, 0, it.width, it.height, null, 0, it.width) }
+    // A glow has more colours than a GIF: nudge each pixel by its place in a fixed grid, so the
+    // steps between the ones there are break up, and what is still from frame to frame stays still.
+    if (dither) pixels.forEachIndexed { k, px ->
+        val w = images[k].width
+        for (i in px.indices) {
+            val by = BAYER[(i / w and 3) * 4 + (i % w and 3)] - 7
+            fun c(shift: Int) = ((px[i] shr shift and 255) + by).coerceIn(0, 255) shl shift
+            if (px[i] and 0xFFFFFF != 0xFFFFFF) px[i] = c(16) or c(8) or c(0)
+        }
+    }
     val counts = HashMap<Int, Int>()
     for (px in pixels) for (c in px) counts.merge(c and 0xFFFFFF, 1, Int::plus)
     // One colour from each small cube of the colour space, so near-duplicates don't crowd out the rest.
@@ -154,6 +183,8 @@ private fun indexed(images: List<BufferedImage>): List<BufferedImage> {
         }
     }
 }
+
+private val BAYER = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 
 /** The smallest rectangle holding every pixel that differs; one pixel when none does. */
 private fun changed(a: BufferedImage, b: BufferedImage): Rectangle {

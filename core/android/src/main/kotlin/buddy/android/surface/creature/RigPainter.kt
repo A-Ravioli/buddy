@@ -111,6 +111,8 @@ private class ComposeRigCanvas(
         canvas.translate(-px, -py)
     }
 
+    override fun translate(x: Float, y: Float) = canvas.translate(x, y)
+
     override fun fillEllipse(cx: Float, cy: Float, rx: Float, ry: Float, ink: Ink, alpha: Float) =
         canvas.drawOval(cx - rx, cy - ry, cx + rx, cy + ry, paintFor(ink, alpha, PaintingStyle.Fill))
 

@@ -25,7 +25,9 @@ import kotlin.random.Random
  *
  * Promises the tests pin: outside HELD the body never ends a tick overlapping an obstacle,
  * the body always stays inside the bounds, NEEDS_YOU reaches its card quickly, reactions
- * decay within two seconds, a screen with a home spot gets it back there, and two minutes with nothing happening puts it to sleep.
+ * decay within two seconds, a screen with a home spot gets it back there, it never does the
+ * same idle thing twice running, and two minutes with nothing happening puts it to sleep
+ * (sooner when it is late).
  */
 class CreatureBrain(
     world: World,
@@ -54,15 +56,29 @@ class CreatureBrain(
     private var activity = IdleActivity.LOOK
     private var dwellMs = 0f
     private var glanceMs = 0f
-    private var hopMs = 0f
+    private var hopMs = 2500f
+    /** The little things he does for no reason but how he feels. */
+    private enum class Moment { BOUNCE, STRETCH, WONDER, GIGGLE, WINK, HOP, SWEEP, YAWN }
+    private var lastMoment: Moment? = null
+    private var sweepMs = 0f
+    private var yawnMs = 0f
+    /** How long he goes on being pleased with himself after finishing something. */
+    private var joyMs = 0f
+    private var driftX = 0f
+    private var driftY = 0f
+    private var driftMs = 0f
 
     // Walking
     private var tx = 0f
     private var ty = 0f
     private var sideSign = 1f
     private var stuckMs = 0f
-    /** Going to a card or the composer with the way blocked: hopping straight over things. */
-    private var hopping = false
+    /** On his way through the air to a spot, a card or the composer, over whatever is between. */
+    private var leap: Leap? = null
+    private var goalX = 0f
+    private var goalY = 0f
+    private var landings = 0
+    private var stomping = false
 
     // Face
     private var gazeX = 0f
@@ -74,6 +90,12 @@ class CreatureBrain(
     private var squashVel = 0f
     private var reaction: Expression? = null
     private var reactionLeftMs = 0f
+    /** Something worth a look, ahead of whatever his eyes were doing. */
+    private var noticeMs = 0f
+    private var noticeX = 0f
+    private var noticeY = 0f
+    /** How fast the screen is scrolling past him, px/s. */
+    private var scroll = 0f
 
     // Touch
     private enum class Pending { NONE, GRAB, FOLLOW }
@@ -102,18 +124,73 @@ class CreatureBrain(
     init {
         x = inner.clampX(x)
         y = inner.clampY(y)
-        ensureFree()
+        if (world.home == null) ensureFree()
         enterIdle()
     }
 
     /** New layout or mood. Safe to call every frame. */
     fun update(next: World) {
+        // A finger anywhere, or more words, is something happening.
+        if (next.attention != world.attention) quietMs = 0f
         world = next
         if (next.mood != lastMood || next.focusAnchorId != lastFocus) {
+            if (next.mood == Mood.DONE && lastMood != Mood.DONE) {
+                joyMs = JOY_MS
+                if (!next.reducedMotion) hop(0.34f)
+            }
+            // The next card is somewhere else to be.
+            if (next.focusAnchorId != lastFocus && behaviour == Behaviour.PERCH) enter(Behaviour.GO_TO)
             lastMood = next.mood
             lastFocus = next.focusAnchorId
             quietMs = 0f
         }
+    }
+
+    /** He is somewhere else now: come back from over another app, say, to be where he was there. */
+    fun appear(atX: Float, atY: Float) {
+        x = atX; y = atY
+        vx = 0f; vy = 0f
+        enterIdle()
+        quietMs = 0f
+    }
+
+    /** Something happened. He does something about it, unless he is in someone's hand. */
+    fun cue(cue: Cue) {
+        quietMs = 0f
+        if (world.reducedMotion || touchOwned) return
+        when (cue) {
+            Cue.PICKED_UP -> {
+                if (behaviour == Behaviour.NAP) { react(Expression.STARTLED); enterIdle() } else notice(0f, 0f, 1500f)
+                hop(0.2f)
+            }
+            Cue.INCOMING -> { notice(0f, -1f, 1700f); squashVel -= 2f }
+            Cue.STOMP -> stomping = true
+            Cue.GULP -> { notice(0f, 0.9f, 260f); squashVel += 3.4f; if (reaction == null) react(Expression.PROUD) }
+        }
+    }
+
+    /** The screen scrolled [dy] px under him. He sways with it, and watches it go by. */
+    fun scrolled(dy: Float) {
+        quietMs = 0f
+        if (world.reducedMotion || touchOwned || dy == 0f) return
+        scroll = (scroll + dy * SCROLL_GAIN).coerceIn(-SCROLL_MAX, SCROLL_MAX)
+        if (world.attention == null) notice(if (x > world.bounds.centerX) -0.6f else 0.6f, if (y < world.bounds.centerY) 0.8f else -0.8f, 350f)
+    }
+
+    /** The screen ran out of anything to scroll: he feels the stop. */
+    fun scrollEnded() {
+        if (abs(scroll) < SCROLL_MAX * 0.3f) return
+        squashVel += if (world.reducedMotion) 0f else 2.2f * abs(scroll) / SCROLL_MAX
+        scroll = -scroll * 0.3f
+    }
+
+    private fun notice(gx: Float, gy: Float, ms: Float) {
+        noticeX = gx; noticeY = gy; noticeMs = ms
+    }
+
+    /** Up on the spot, [height] radii. */
+    private fun hop(height: Float) {
+        if (leap == null && behaviour == Behaviour.HOME) leap = Leap.hop(x, y, r * height, r).also { goalX = x; goalY = y }
     }
 
     fun touch(event: Touch) {
@@ -175,18 +252,19 @@ class CreatureBrain(
                 reactionLeftMs -= dt
                 if (reactionLeftMs <= 0f) reaction = null
             }
+            joyMs = max(0f, joyMs - dt)
             if (world.mood == Mood.LISTENING) summonedMs = 0f else summonedMs = max(0f, summonedMs - dt)
 
-            if (world.reducedMotion) park() else {
-                decide()
-                var left = dt
-                while (left > 0f) {
-                    val h = min(left, SUBSTEP_MS)
-                    step(h / 1000f)
-                    left -= h
-                }
+            if (world.reducedMotion) park() else decide()
+            // In small steps, however long the frame took: a stiff spring given one big step
+            // gains on every swing, and on a stuttering phone that ends with him gone.
+            var left = dt
+            while (left > 0f) {
+                val h = min(left, SUBSTEP_MS)
+                if (!world.reducedMotion) step(h / 1000f)
+                animateFace(h / 1000f)
+                left -= h
             }
-            animateFace(dt / 1000f)
         }
         return frame()
     }
@@ -200,7 +278,8 @@ class CreatureBrain(
         if (touchOwned) return
         if (behaviour == Behaviour.PARKED) enterIdle()
         // Perched is the one place it may touch something: its own card (and see perchPoint).
-        if (!hopping && behaviour != Behaviour.PERCH) ensureFree()
+        // In the air it is over things, and a spot of its own is its own.
+        if (leap == null && world.home == null && behaviour != Behaviour.PERCH) ensureFree()
         val mood = world.mood
         val focus = world.focusAnchorId?.let { world.anchors[it] }
         // A screen with a home spot keeps it there: it listens, works and naps in place. A
@@ -208,10 +287,10 @@ class CreatureBrain(
         if (world.home != null) {
             when {
                 reaction == Expression.DIZZY || behaviour == Behaviour.HOME -> Unit
-                behaviour == Behaviour.NAP && napping -> Unit
+                behaviour == Behaviour.NAP && napping && atHome -> Unit
                 else -> enter(Behaviour.HOME)
             }
-            if (behaviour == Behaviour.HOME && napping && atHome) enter(Behaviour.NAP)
+            if (behaviour == Behaviour.HOME && napping && atHome && leap == null) enter(Behaviour.NAP)
             return
         }
         if (behaviour == Behaviour.HOME) enterIdle()
@@ -229,7 +308,7 @@ class CreatureBrain(
         }
     }
 
-    private val napping get() = world.mood == Mood.ASLEEP || (world.mood == Mood.RESTING && quietMs >= NAP_AFTER_MS)
+    private val napping get() = world.mood == Mood.ASLEEP || (world.mood == Mood.RESTING && quietMs >= NAP_AFTER_MS + (NAP_LATE_MS - NAP_AFTER_MS) * world.drowsy)
 
     private val atHome get() = world.home?.let { hypot(it.centerX - x, it.centerY - y) < r } ?: false
 
@@ -237,7 +316,7 @@ class CreatureBrain(
         behaviour = b
         behaviourMs = 0f
         stuckMs = 0f
-        hopping = false
+        leap = null
         when (b) {
             Behaviour.TOSSED -> { settleMs = 0f; grounded = false }
             Behaviour.HELD -> { reaction = null; reactionLeftMs = 0f }
@@ -309,57 +388,124 @@ class CreatureBrain(
 
     private fun home(h: Float) {
         val spot = world.home ?: return
-        if (hypot(spot.centerX - x, spot.centerY - y) > ARRIVE_PX) {
-            travel(spot.centerX, spot.centerY, h)
-            return
+        val idle = world.mood == Mood.RESTING && world.attention == null
+        if (!idle) { driftX = 0f; driftY = 0f }
+        val gx = spot.centerX + driftX * r
+        val gy = spot.centerY + driftY * r
+        val far = hypot(gx - x, gy - y)
+        if (stomping && leap == null && far <= r * STEP) { stomping = false; hop(0.5f) }
+        when {
+            leap != null || far > r * STEP -> travel(gx, gy, h)
+            idle -> {
+                // Floating, not walking: he eases towards wherever he is drifting.
+                val k = 1f - exp(-h / (DRIFT_TAU_S * (1f + world.drowsy)))
+                x = inner.clampX(x + (gx - x) * k); y = inner.clampY(y + (gy - y) * k)
+                vx = 0f; vy = 0f
+            }
+            else -> travel(gx, gy, h)
         }
-        vx = 0f; vy = 0f
-        // Alone and idle, a little bounce on the spot now and then.
-        if (world.mood != Mood.RESTING || world.attention != null) return
+        if (!idle) return
+        driftMs -= h * 1000f
+        if (driftMs <= 0f) {
+            driftX = rng.range(-DRIFT, DRIFT); driftY = rng.range(-DRIFT, DRIFT)
+            driftMs = rng.range(2500f, 6000f) * (1f + world.drowsy)
+        }
+        // And every so often he does something, for no reason but how he feels.
         hopMs -= h * 1000f
-        if (hopMs <= 0f) { squashVel -= 1.4f; hopMs = rng.range(5000f, 12_000f) }
+        if (hopMs <= 0f && leap == null) moment()
+    }
+
+    /** One small thing, in keeping with how he is, and never the one he did last. */
+    private fun moment() {
+        val pleased = joyMs > 0f
+        val late = world.drowsy > 0.5f
+        hopMs = (if (pleased) rng.range(2500f, 5500f) else rng.range(6000f, 15_000f)) * (1f + world.drowsy)
+        fun weight(m: Moment): Int = when (m) {
+            lastMoment -> 0
+            Moment.YAWN -> if (late) 6 else 0
+            Moment.STRETCH -> if (late) 3 else 2
+            Moment.SWEEP -> if (late) 2 else 4
+            Moment.WONDER -> if (late) 0 else 3
+            Moment.BOUNCE -> if (late) 0 else if (pleased) 4 else 2
+            Moment.HOP -> if (late) 0 else if (pleased) 5 else 1
+            Moment.GIGGLE -> if (late) 0 else if (pleased) 4 else 1
+            Moment.WINK -> if (late) 0 else if (pleased) 2 else 1
+        }
+        var pick = rng.nextInt(Moment.entries.sumOf(::weight))
+        val m = Moment.entries.first { pick -= weight(it); pick < 0 }
+        lastMoment = m
+        when (m) {
+            Moment.BOUNCE -> squashVel -= 1.6f
+            Moment.STRETCH -> squashVel += 2.2f
+            Moment.WONDER -> react(Expression.CURIOUS)
+            Moment.GIGGLE -> { react(Expression.GIGGLE); squashVel -= 1.2f }
+            Moment.WINK -> { notice(0f, 0f, 1200f); react(Expression.WINK) }
+            Moment.HOP -> hop(0.24f)
+            Moment.SWEEP -> sweepMs = SWEEP_MS
+            Moment.YAWN -> yawnMs = YAWN_MS
+        }
     }
 
     private fun perch(h: Float) {
         val anchor = focusRect() ?: return enterIdle()
         val (px, py) = perchPoint(anchor)
-        if (hypot(px - x, py - y) > ARRIVE_PX * 4f) return enter(Behaviour.GO_TO)
-        travel(px, py, h)
+        // He is on it, so when it moves he moves; only somewhere else altogether is a journey.
+        if (hypot(px - x, py - y) > r * RIDE) return enter(Behaviour.GO_TO)
+        x = px; y = py
+        vx = 0f; vy = 0f
     }
 
     private fun composer(h: Float) {
         val c = world.composerAnchor
         val (cx, cy) = if (c != null) c.centerX to c.top - r - CONTACT_GAP else world.bounds.centerX to inner.bottom
-        if (travel(cx, cy, h)) hopping = false
+        travel(cx, cy, h)
     }
 
     /**
-     * Runs to (gx, gy). When the way is blocked (a card spanning the screen between it and
-     * the goal), it gives up steering after [HOP_AFTER_MS] and hops straight over, landing
-     * with a squash. Only GO_TO, PERCH and COME_TO_COMPOSER travel like this.
+     * To (gx, gy), and true once there. A step is a shuffle; anything more is a [Leap], over
+     * whatever is between. If where he is going changes altogether on the way, he goes there
+     * from where he is, without stopping to gather himself again.
      */
     private fun travel(gx: Float, gy: Float, h: Float): Boolean {
-        if (!hopping && stuckMs > HOP_AFTER_MS) {
-            hopping = true
-            squashVel -= 2f
+        val toX = inner.clampX(gx)
+        val toY = inner.clampY(gy)
+        var l = leap
+        if (l == null) {
+            val d = hypot(toX - x, toY - y)
+            if (d < ARRIVE_PX) {
+                x = toX; y = toY; vx = 0f; vy = 0f
+                return true
+            }
+            if (d <= r * STEP) {
+                val k = 1f - exp(-h / STEP_TAU_S)
+                vx = (toX - x) * k / h; vy = (toY - y) * k / h
+                x += (toX - x) * k; y += (toY - y) * k
+                return false
+            }
+            l = launch(toX, toY, running = false)
+        } else if (l.phase != Leap.Phase.LANDED && hypot(toX - goalX, toY - goalY) > r) {
+            l = launch(toX, toY, running = l.phase == Leap.Phase.AIR)
         }
-        if (!hopping) return walkTo(gx, gy, RUN_SPEED, h, avoid = false)
-        val goalX = inner.clampX(gx)
-        val goalY = inner.clampY(gy)
-        val dx = goalX - x
-        val dy = goalY - y
-        val dist = hypot(dx, dy)
-        if (dist < ARRIVE_PX) {
-            x = goalX; y = goalY; vx = 0f; vy = 0f
-            hopping = false
-            stuckMs = 0f
-            squashVel += 2.5f
-            return true
-        }
-        val step = min(dist, RUN_SPEED * h)
-        vx = dx / dist * RUN_SPEED; vy = dy / dist * RUN_SPEED
-        x += dx / dist * step; y += dy / dist * step
-        return false
+        goalX = toX; goalY = toY
+        l.step(h * 1000f, toX, toY)
+        x = inner.clampX(l.x); y = inner.clampY(l.y)
+        vx = l.vx; vy = l.vy
+        if (l.phase != Leap.Phase.LANDED) return false
+        // Down. He gives in proportion to how hard he came, and a stomp is him meaning it.
+        val hard = (hypot(vx, vy) / (world.bounds.height * 2.2f)).coerceIn(0.35f, 1f)
+        squash = if (stomping) 0.3f else 0.06f + 0.16f * hard
+        squashVel = 0f
+        stomping = false
+        leap = null
+        x = toX; y = toY; vx = 0f; vy = 0f
+        landings++
+        return true
+    }
+
+    private fun launch(toX: Float, toY: Float, running: Boolean): Leap {
+        // Straight up or down, he swings out through the middle of the screen rather than along its edge.
+        val side = if (x + toX < world.bounds.centerX * 2f) 1f else -1f
+        return Leap.to(x, y, toX, toY, r, world.bounds.height, side, running).also { leap = it }
     }
 
     private fun follow(h: Float) {
@@ -659,11 +805,20 @@ class CreatureBrain(
     // ---- face --------------------------------------------------------------------------
 
     private fun animateFace(h: Float) {
-        // Squash spring, kicked by impacts, taps and hops.
-        val acc = -SQUASH_K * squash - SQUASH_C * squashVel
-        squashVel += acc * h
-        squash = (squash + squashVel * h).coerceIn(-0.3f, 0.35f)
-        if (abs(squash) < 1e-4f && abs(squashVel) < 1e-3f) { squash = 0f; squashVel = 0f }
+        val l = leap
+        if (l != null && l.phase == Leap.Phase.CROUCH) {
+            // Gathering himself; letting go of this is what throws him.
+            squash = CROUCH * l.crouch
+            squashVel = -3f
+        } else {
+            // Squash spring, kicked by impacts, taps and hops.
+            val acc = -SQUASH_K * squash - SQUASH_C * squashVel
+            squashVel += acc * h
+            squash = (squash + squashVel * h).coerceIn(-0.3f, 0.35f)
+            if (abs(squash) < 1e-4f && abs(squashVel) < 1e-3f) { squash = 0f; squashVel = 0f }
+        }
+        scroll *= exp(-h / SCROLL_TAU_S)
+        if (abs(scroll) < 1f) scroll = 0f
 
         var leanT = 0f
         when (behaviour) {
@@ -717,6 +872,23 @@ class CreatureBrain(
         ) {
             leanT = (vx / RUN_SPEED * 12f).coerceIn(-12f, 12f)
         }
+        if (sweepMs > 0f) {
+            sweepMs -= h * 1000f
+            // One slow look from side to side, taking it all in.
+            if (behaviour == Behaviour.HOME) { gazeTx = sin((1f - sweepMs / SWEEP_MS) * 2f * PI.toFloat()); gazeTy = -0.1f }
+        }
+        if (yawnMs > 0f) yawnMs -= h * 1000f
+        if (noticeMs > 0f) {
+            noticeMs -= h * 1000f
+            gazeTx = noticeX; gazeTy = noticeY
+        }
+        if (l != null && hypot(goalX - x, goalY - y) > r * 0.5f) {
+            // His eyes are there before he is, and he leans into it: back to gather, then forward.
+            lookAt(goalX, goalY)
+            val way = ((goalX - x) / world.bounds.width * 2f).coerceIn(-1f, 1f)
+            leanT = if (l.phase == Leap.Phase.AIR) way * 16f else -way * 10f
+        }
+        leanT += scroll / SCROLL_MAX * 15f
         val g = 1f - exp(-h / GAZE_TAU_S)
         gazeX += (gazeTx.coerceIn(-1f, 1f) - gazeX) * g
         gazeY += (gazeTy.coerceIn(-1f, 1f) - gazeY) * g
@@ -739,14 +911,23 @@ class CreatureBrain(
         val speed = hypot(vx, vy)
         // Speed stretch gives way to an impact squash while the squash is showing.
         val stretch = 1f - min(1f, abs(squash) * 10f)
-        if (behaviour != Behaviour.HELD) {
+        if (leap?.phase == Leap.Phase.AIR && speed > 1f) {
+            // Long in the direction he is going, and thinner across it.
+            val s = min(speed / (world.bounds.height * 9f), 0.2f)
+            val up = abs(vy) / speed
+            sx *= 1f + s * (1f - up) - s * 0.6f * up; sy *= 1f + s * up - s * 0.6f * (1f - up)
+        } else if (behaviour != Behaviour.HELD) {
             val s = min(speed / 3000f, 0.1f) * stretch
             sx *= 1f - s * 0.5f; sy *= 1f + s
         } else {
             val s = min(abs(vy) / 3000f, 0.15f)
             sx *= 1f - s * 0.5f; sy *= 1f + s
         }
-        val moving = speed > 1f || abs(squash) > 0.002f || abs(squashVel) > 0.02f ||
+        val yawn = if (yawnMs > 0f) sin((1f - yawnMs / YAWN_MS) * PI.toFloat()) else 0f
+        sy *= 1f + 0.1f * yawn; sx *= 1f - 0.04f * yawn
+        // Only when nothing is going on: he is awake for anything that needs him to be.
+        val heavy = if (world.mood == Mood.RESTING && reaction == null && noticeMs <= 0f) world.drowsy * HEAVY else 0f
+        val moving = leap != null || yawnMs > 0f || sweepMs > 0f || scroll != 0f || speed > 1f || abs(squash) > 0.002f || abs(squashVel) > 0.02f ||
             abs(gazeTx - gazeX) > 0.01f || abs(gazeTy - gazeY) > 0.01f || reaction != null ||
             behaviour == Behaviour.HELD || behaviour == Behaviour.TOSSED || behaviour == Behaviour.FOLLOW_FINGER
         return CreatureFrame(
@@ -756,11 +937,16 @@ class CreatureBrain(
             gazeX = gazeX, gazeY = gazeY,
             behaviour = behaviour,
             isMoving = moving,
+            leaping = leap != null,
+            lid = max(heavy, yawn),
+            landings = landings,
         )
     }
 
     companion object {
         const val NAP_AFTER_MS = 120_000f
+        /** And when it is late. */
+        const val NAP_LATE_MS = 25_000f
         const val MAX_REACTION_MS = 2000f
         const val WANDER_SPEED = 70f
         const val WORK_SPEED = 170f
@@ -781,7 +967,6 @@ class CreatureBrain(
         private const val STEER_TAU_S = 0.12f
         private const val BRAKE = 8f
         private const val STUCK_MS = 1500f
-        private const val HOP_AFTER_MS = 250f
         private const val WANDER_MAX_MS = 20_000f
         private const val TARGET_TRIES = 30
         private const val PEEK_CHANCE = 0.25f
@@ -803,6 +988,22 @@ class CreatureBrain(
         private const val GAZE_TAU_S = 0.08f
         private const val LEAN_TAU_S = 0.15f
         private const val DEG = (PI / 180.0).toFloat()
+        /** How far from his spot he drifts, in radii, and how lazily. */
+        private const val DRIFT = 0.16f
+        private const val DRIFT_TAU_S = 1.3f
+        /** Nearer than this, in radii, he shuffles over; further, he leaps. */
+        private const val STEP = 0.9f
+        private const val STEP_TAU_S = 0.07f
+        /** How far a card can move in a step with him still on it, in radii. */
+        private const val RIDE = 2.5f
+        private const val CROUCH = 0.17f
+        private const val JOY_MS = 25_000f
+        private const val SWEEP_MS = 2600f
+        private const val YAWN_MS = 1700f
+        private const val HEAVY = 0.42f
+        private const val SCROLL_GAIN = 9f
+        private const val SCROLL_MAX = 1400f
+        private const val SCROLL_TAU_S = 0.14f
         private val WATCHES = setOf(Behaviour.HOME, Behaviour.IDLE)
         private val TAP_REACTIONS = listOf(Expression.STARTLED, Expression.GIGGLE, Expression.WINK)
 

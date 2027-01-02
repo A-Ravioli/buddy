@@ -2,10 +2,11 @@ package buddy.android.surface.home
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -34,15 +35,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import buddy.android.surface.creature.Mood
 import buddy.android.surface.creature.stage.creatureAttention
+import buddy.android.surface.creature.stage.creatureAvoid
 import buddy.android.surface.creature.stage.creatureComposer
 import buddy.android.surface.kit.Icon
 import buddy.android.surface.kit.IconButton
@@ -54,22 +59,54 @@ import buddy.android.surface.theme.Type
 import kotlin.math.roundToInt
 
 /**
- * Talking to him: one floating pill. Type and he watches the words arrive; use the
- * microphone, or hold buddy himself, and he listens.
+ * The foot of the screen: the phone, talking, and typing. Three quiet marks with no bar under
+ * them, until you type, when they make way for one pill.
  */
 @Composable
-fun Composer(
-    mood: Mood,
+fun Controls(
+    listening: Boolean,
+    typing: Boolean,
     prefill: String,
+    onTyping: (Boolean) -> Unit,
     onPrefillConsumed: () -> Unit,
     onSend: (String) -> Unit,
-    onHoldStart: () -> Unit = {},
-    onHoldEnd: () -> Unit = {},
+    onHoldStart: () -> Unit,
+    onHoldEnd: () -> Unit,
+    onPhone: () -> Unit,
 ) {
+    LaunchedEffect(prefill) { if (prefill.isNotEmpty()) onTyping(true) }
+    AnimatedContent(
+        targetState = typing,
+        transitionSpec = {
+            (fadeIn(tween(200, delayMillis = 60)) + slideInVertically(spring(0.75f, 420f)) { it / 3 }) togetherWith fadeOut(tween(90))
+        },
+        contentAlignment = Alignment.BottomCenter,
+        label = "controls",
+    ) { open ->
+        if (open) {
+            Composer(prefill, onPrefillConsumed, onSend, onClose = { onTyping(false) })
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 34.dp, vertical = 18.dp).height(72.dp).creatureAvoid(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(Icon.APPS, "Your phone", size = 52.dp, background = Color.Transparent, color = LocalPalette.current.muted, onClick = onPhone)
+                MicButton(listening, onHoldStart, onHoldEnd, Modifier.creatureComposer())
+                IconButton(Icon.KEYBOARD, "Type to buddy", size = 52.dp, background = Color.Transparent, color = LocalPalette.current.muted) { onTyping(true) }
+            }
+        }
+    }
+}
+
+/** Typing to him. He watches the words arrive. */
+@Composable
+internal fun Composer(prefill: String, onPrefillConsumed: () -> Unit, onSend: (String) -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
     var text by remember { mutableStateOf("") }
     var caretX by remember { mutableFloatStateOf(0f) }
-    val listening = mood == Mood.LISTENING
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     LaunchedEffect(prefill) {
         if (prefill.isNotEmpty()) {
             text = prefill
@@ -80,53 +117,44 @@ fun Composer(
         if (text.isBlank()) return
         onSend(text.trim())
         text = ""
+        onClose()
     }
-
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 24.dp)
             .creatureComposer()
-            .floating(RoundedCornerShape(30.dp), lift = 18.dp)
-            .height(60.dp)
-            .padding(start = 22.dp, end = 8.dp),
+            .floating(RoundedCornerShape(33.dp), lift = 18.dp)
+            .height(66.dp)
+            .padding(start = 24.dp, end = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (listening) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    VoiceBars(active = true, bars = 9, height = 22.dp)
-                    BasicText("Listening", style = Type.body.copy(color = p.muted))
-                }
-            } else {
-                if (text.isEmpty()) BasicText("Ask buddy anything", style = Type.body.copy(color = p.dim))
-                BasicTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    textStyle = Type.body.copy(color = p.text),
-                    cursorBrush = SolidColor(p.accent),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { send() }),
-                    onTextLayout = { caretX = it.getCursorRect(it.layoutInput.text.length).left },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                // The end of the words, for him to look at.
-                Box(Modifier.offset { IntOffset(caretX.roundToInt(), 0) }.size(2.dp, 20.dp).creatureAttention(on = text.isNotEmpty()))
-            }
+            if (text.isEmpty()) BasicText("Ask me for anything", style = Type.body.copy(color = p.dim))
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                textStyle = Type.body.copy(color = p.text),
+                cursorBrush = SolidColor(p.accent),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send() }),
+                onTextLayout = { caretX = it.getCursorRect(it.layoutInput.text.length).left },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+            // The end of the words, for him to look at.
+            Box(Modifier.offset { IntOffset(caretX.roundToInt(), 0) }.size(2.dp, 20.dp).creatureAttention(on = text.isNotEmpty()))
         }
         AnimatedContent(
-            targetState = text.isNotBlank() && !listening,
-            transitionSpec = {
-                (scaleIn(spring(0.55f, 500f), initialScale = 0.5f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.5f) + fadeOut())
-            },
+            targetState = text.isNotBlank(),
+            transitionSpec = { (scaleIn(spring(0.55f, 500f), initialScale = 0.5f) + fadeIn()) togetherWith fadeOut(tween(80)) },
             label = "send",
         ) { sendable ->
             if (sendable) {
-                IconButton(Icon.SEND, "Send", background = p.action, color = p.onAction, onClick = ::send)
+                IconButton(Icon.SEND, "Send", size = 46.dp, background = p.action, color = p.onAction, onClick = ::send)
             } else {
-                MicButton(listening, onHoldStart, onHoldEnd)
+                IconButton(Icon.CLOSE, "Stop typing", size = 46.dp, onClick = onClose)
             }
         }
     }
@@ -134,16 +162,16 @@ fun Composer(
 
 /** Hold it and he listens until you let go; tap it and he listens until you stop, or tap again. */
 @Composable
-private fun MicButton(listening: Boolean, onHoldStart: () -> Unit, onHoldEnd: () -> Unit) {
+internal fun MicButton(listening: Boolean, onHoldStart: () -> Unit, onHoldEnd: () -> Unit, modifier: Modifier = Modifier, size: Dp = 72.dp) {
     val p = LocalPalette.current
     val start by rememberUpdatedState(onHoldStart)
     val end by rememberUpdatedState(onHoldEnd)
     val already by rememberUpdatedState(listening)
+    val look = if (listening) Modifier.clip(CircleShape).background(p.accent) else Modifier.floating(CircleShape)
     Box(
-        Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(if (listening) p.accent else p.quiet)
+        modifier
+            .size(size)
+            .then(look)
             .semantics { contentDescription = if (listening) "Stop listening" else "Talk to buddy" }
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
@@ -162,7 +190,9 @@ private fun MicButton(listening: Boolean, onHoldStart: () -> Unit, onHoldEnd: ()
                 })
             },
         contentAlignment = Alignment.Center,
-    ) { IconMark(Icon.MIC, if (listening) p.onAccent else p.text) }
+    ) {
+        if (listening) VoiceBars(active = true, bars = 4, height = 26.dp, color = p.onAccent) else IconMark(Icon.MIC, p.text, size = size * 0.39f)
+    }
 }
 
 /** A press shorter than this is a tap. */

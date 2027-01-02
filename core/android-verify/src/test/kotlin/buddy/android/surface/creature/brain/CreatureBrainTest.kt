@@ -6,6 +6,7 @@ import buddy.android.surface.creature.rig.expression
 import buddy.android.surface.creature.rig.isReaction
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -36,6 +37,24 @@ class CreatureBrainTest {
             t += frameMs
         }
         return last
+    }
+
+    @Test
+    fun `a slow phone slows him down but never blows him up`() {
+        for (slow in listOf(40f, 70f, 100f, 2_000f)) {
+            val b = brain()
+            b.touch(Touch.Tap(b.x, b.y))
+            repeat(600) {
+                val f = b.tick(slow)
+                assertTrue(listOf(f.x, f.y, f.squashX, f.squashY, f.lean, f.gazeX, f.gazeY).all(Float::isFinite), "frame $it at $slow ms: $f")
+            }
+            // Leave him be: he comes to rest in his own shape, not pinned flat.
+            b.update(World(bounds, radius, reducedMotion = true))
+            repeat(60) { b.tick(slow) }
+            val f = b.tick(slow)
+            assertEquals(1f, f.squashX, 0.05f, "at $slow ms")
+            assertEquals(1f, f.squashY, 0.05f, "at $slow ms")
+        }
     }
 
     private fun overlapsAny(f: CreatureFrame, obstacles: List<Rect>) =
@@ -310,7 +329,8 @@ class CreatureBrainTest {
     private val spot = Rect(380f, 700f, 700f, 1020f)
     private val homeWorld = World(bounds, radius, home = spot, obstacles = listOf(Rect(200f, 1100f, 880f, 1300f)))
 
-    private fun CreatureFrame.isHome() = abs(x - spot.centerX) < 4f && abs(y - spot.centerY) < 4f
+    /** Home is a neighbourhood: he drifts about his spot, and stands on it when there is something to do. */
+    private fun CreatureFrame.isHome() = abs(x - spot.centerX) < radius * 0.3f && abs(y - spot.centerY) < radius * 0.3f
 
     @Test
     fun `it goes home and stays there, whatever the mood`() {
@@ -318,7 +338,8 @@ class CreatureBrainTest {
         assertTrue(b.run(4_000f).isHome(), "never got home: ${b.x}, ${b.y}")
         for (mood in listOf(Mood.RESTING, Mood.WORKING, Mood.LISTENING, Mood.DONE, Mood.ASLEEP)) {
             b.update(homeWorld.copy(mood = mood, composerAnchor = Rect(0f, 2100f, 1080f, 2300f)))
-            b.run(5_000f) { assertTrue(it.isHome(), "$mood: left home for ${it.x}, ${it.y}") }
+            // He may jump for joy, but on the spot.
+            b.run(5_000f) { assertTrue(it.isHome() || it.leaping && abs(it.x - spot.centerX) < radius * 0.3f && spot.centerY - it.y in 0f..radius * 0.7f, "$mood: left home for ${it.x}, ${it.y}") }
         }
         assertEquals(Behaviour.NAP, b.behaviour)
         b.update(homeWorld)
@@ -374,5 +395,168 @@ class CreatureBrainTest {
         val b = brain(World(bounds, radius, obstacles = listOf(list, composer), composerAnchor = composer))
         b.run(3_000f) { assertFalse(composer.overlapsCircle(it.x, it.y, radius), "on the composer at ${it.x}, ${it.y}") }
         assertTrue(b.x > composer.centerX)
+    }
+
+    // ---- getting about, and noticing things
+
+    @Test
+    fun `he leaps between spots, and is never just somewhere else`() {
+        val seat = Rect(960f, 120f, 1040f, 200f)
+        val b = brain(homeWorld, x = spot.centerX, y = spot.centerY)
+        b.run(1_000f)
+        var last = b.x to b.y
+        var highest = 0f
+        var left = false
+        // There, half way back, and there again: the spot changes under him in mid-air.
+        for ((home, ms) in listOf(seat to 2_000f, spot to 330f, seat to 2_000f)) {
+            b.update(homeWorld.copy(home = home))
+            b.run(ms) { f ->
+                val step = hypot(f.x - last.first, f.y - last.second)
+                assertTrue(step < bounds.height * 0.09f, "jumped $step px in a frame")
+                highest = maxOf(highest, step)
+                last = f.x to f.y
+                left = left || f.leaping
+            }
+        }
+        assertTrue(left && highest > 20f, "he never leapt")
+        assertTrue(hypot(b.x - seat.centerX, b.y - seat.centerY) < radius, "ended at ${b.x}, ${b.y}")
+    }
+
+    @Test
+    fun `his eyes go first, then he gathers himself, then he goes`() {
+        val b = brain(homeWorld, x = spot.centerX, y = spot.centerY)
+        b.run(1_000f)
+        val from = b.x to b.y
+        b.update(homeWorld.copy(home = Rect(960f, 120f, 1040f, 200f)))
+        var looked = -1f
+        var crouched = -1f
+        var gone = -1f
+        var t = 0f
+        while (gone < 0f && t < 2_000f) {
+            val f = b.tick(frameMs)
+            t += frameMs
+            if (looked < 0f && f.gazeY < -0.3f) looked = t
+            if (crouched < 0f && f.squashX > 1.08f) crouched = t
+            if (hypot(f.x - from.first, f.y - from.second) > radius) gone = t
+        }
+        assertTrue(looked in 0f..crouched && crouched < gone, "looked $looked, crouched $crouched, gone $gone")
+        assertTrue(gone < 400f, "a wind-up this long ($gone ms) is a wait")
+    }
+
+    @Test
+    fun `a hop goes up, whichever way he was drifting`() {
+        for (seed in 1L..8L) {
+            val b = brain(homeWorld, seed, spot.centerX, spot.centerY)
+            b.run(700f + seed * 90f)
+            val at = b.x to b.y
+            b.cue(Cue.PICKED_UP)
+            var up = 0f
+            b.run(600f) { f ->
+                up = maxOf(up, at.second - f.y)
+                assertTrue(abs(f.x - at.first) < radius * 0.35f, "went sideways: ${f.x - at.first}")
+            }
+            assertTrue(up > radius * 0.1f, "only got $up up")
+        }
+    }
+
+    @Test
+    fun `he rides a card that moves under him`() {
+        fun at(top: Float) = Rect(140f, top, 940f, top + 300f).let { World(bounds, radius, listOf(it), mapOf("c" to it), Mood.NEEDS_YOU, "c") }
+        val b = brain(at(2000f))
+        b.run(3_000f)
+        assertEquals(Behaviour.PERCH, b.behaviour)
+        var top = 2000f
+        while (top > 1200f) {
+            top -= 30f
+            b.update(at(top))
+            val f = b.tick(frameMs)
+            assertEquals(Behaviour.PERCH, f.behaviour)
+            assertTrue(abs(f.y - (top - radius)) < 2f, "came off it at $top: ${f.y}")
+        }
+    }
+
+    @Test
+    fun `a press lands on the thing, wherever he was`() {
+        val near = brain(homeWorld, x = spot.centerX, y = spot.centerY).apply { update(homeWorld.copy(mood = Mood.WORKING)); run(500f) }
+        near.cue(Cue.STOMP)
+        assertEquals(1, near.run(900f).landings - 0)
+        val far = brain(homeWorld, x = spot.centerX, y = spot.centerY).apply { update(homeWorld.copy(mood = Mood.WORKING)); run(500f) }
+        far.update(homeWorld.copy(mood = Mood.WORKING, home = Rect(100f, 1900f, 120f, 1920f)))
+        far.cue(Cue.STOMP)
+        assertEquals(1, far.run(900f).landings, "the landing is the press; there is not another after it")
+    }
+
+    @Test
+    fun `he fidgets now and then, more when he is pleased, and not at all late at night`() {
+        /** Leaps and faces in twenty seconds of nothing happening, over a few of him. */
+        fun fidgets(w: World, pleased: Boolean): Int = (1L..12L).sumOf { seed ->
+            val b = brain(w, seed, spot.centerX, spot.centerY)
+            if (pleased) { b.update(w.copy(mood = Mood.DONE)); b.run(1_000f); b.update(w); b.run(200f) }
+            var n = 0
+            var was = false
+            b.run(20_000f) { f ->
+                val now = f.leaping || f.expression.isReaction
+                if (now && !was) n++
+                was = now
+            }
+            n
+        }
+        val plain = fidgets(homeWorld, pleased = false)
+        val pleased = fidgets(homeWorld, pleased = true)
+        assertTrue(plain in 4..24, "$plain: stillness is most of it, but not all")
+        assertTrue(pleased > plain * 1.5, "$pleased pleased, $plain plain")
+        assertEquals(0, fidgets(homeWorld.copy(drowsy = 1f), pleased = false))
+    }
+
+    @Test
+    fun `late at night his lids are heavy and he is asleep sooner, but he wakes for you`() {
+        val late = homeWorld.copy(drowsy = 1f)
+        val b = brain(late, x = spot.centerX, y = spot.centerY)
+        assertTrue(b.run(3_000f).lid > 0.3f)
+        assertEquals(0f, brain(homeWorld, x = spot.centerX, y = spot.centerY).run(3_000f).lid)
+        assertEquals(Behaviour.NAP, b.run(CreatureBrain.NAP_LATE_MS).behaviour)
+        b.cue(Cue.PICKED_UP)
+        val f = b.run(300f)
+        assertEquals(Behaviour.HOME, f.behaviour)
+        b.update(late.copy(mood = Mood.LISTENING))
+        assertEquals(0f, b.run(200f).lid, "he doesn't nod off while you are talking")
+    }
+
+    @Test
+    fun `asleep, he still comes along when the screen changes`() {
+        val b = brain(homeWorld, x = spot.centerX, y = spot.centerY)
+        b.run(CreatureBrain.NAP_AFTER_MS + 2_000f)
+        assertEquals(Behaviour.NAP, b.behaviour)
+        val seat = Rect(960f, 120f, 1040f, 200f)
+        b.update(homeWorld.copy(home = seat))
+        b.run(2_000f)
+        assertTrue(hypot(b.x - seat.centerX, b.y - seat.centerY) < radius)
+    }
+
+    @Test
+    fun `he sways with a scroll and settles when it stops`() {
+        val b = brain(homeWorld, x = spot.centerX, y = spot.centerY)
+        b.run(500f)
+        var most = 0f
+        repeat(20) { b.scrolled(-25f); most = maxOf(most, abs(b.tick(frameMs).lean)) }
+        assertTrue(most > 4f, "hardly moved: $most")
+        b.scrollEnded()
+        assertTrue(abs(b.run(1_200f).lean) < 1.5f)
+    }
+
+    @Test
+    fun `nothing startles someone who has turned animations off`() {
+        val still = homeWorld.copy(reducedMotion = true)
+        val b = brain(still, x = spot.centerX, y = spot.centerY)
+        b.run(100f)
+        for (c in Cue.entries) b.cue(c)
+        b.scrolled(-400f)
+        b.scrollEnded()
+        b.update(still.copy(mood = Mood.DONE))
+        b.run(1_000f) { f ->
+            assertEquals(spot.centerX to spot.centerY, f.x to f.y)
+            assertFalse(f.leaping)
+            assertEquals(1f, f.squashX)
+        }
     }
 }

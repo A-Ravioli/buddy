@@ -25,7 +25,7 @@ class WakeFilmTest {
     fun `it ends as the resting buddy in the middle, which is where the walk-through starts`() {
         val f = WakeFilm.at(WakeFilm.DURATION_MS)
         assertEquals(Boot.AWAKE, f.pose)
-        assertEquals(listOf(1f, 1f, 1f, 0f, 0f, 0f, 0f), listOf(f.skin, f.appear, f.eyes, f.family, f.name, f.words, f.tagline))
+        assertEquals(listOf(1f, 1f, 1f, 0f), listOf(f.skin, f.appear, f.eyes, f.family))
     }
 
     @Test
@@ -37,20 +37,16 @@ class WakeFilmTest {
             first { it.eyes > 0.5f },
             first { it.pose.leftEye.lid < 0.5f },
             first { it.family == 1f },
-            first { it.name == 1f },
-            first { it.tagline == 1f },
             first { it.pose.leftEye.shape == EyeShape.SMILE },
         )
         assertTrue(beats.none { it < 0 }, "a beat never happened: $beats")
-        assertEquals(beats.dropLast(2).sorted(), beats.dropLast(2))
-        // The name needs the room the family stood in.
-        assertTrue(frames.none { it.family > 0.2f && it.words > 0f })
+        assertEquals(beats.sorted(), beats)
     }
 
     @Test
     fun `nothing in it jumps`() {
         for ((a, b) in frames.zipWithNext()) {
-            for ((x, y) in listOf(a.skin to b.skin, a.appear to b.appear, a.family to b.family, a.name to b.name, a.words to b.words, a.tagline to b.tagline)) {
+            for ((x, y) in listOf(a.skin to b.skin, a.appear to b.appear, a.family to b.family)) {
                 assertTrue(abs(x - y) < 0.13f, "$x to $y in one frame")
             }
             assertTrue(abs(a.pose.gazeX - b.pose.gazeX) < 0.5f)

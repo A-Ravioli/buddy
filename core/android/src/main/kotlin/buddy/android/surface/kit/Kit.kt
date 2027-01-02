@@ -46,6 +46,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import buddy.android.surface.creature.Companion
+import buddy.android.surface.creature.stage.CREATURE_SEAT_SIZE
+import buddy.android.surface.creature.stage.creatureHome
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.SurfaceDomain
 import buddy.android.surface.theme.Type
@@ -127,9 +129,9 @@ fun IconButton(
     ) { IconMark(icon, color, size = size * 0.46f) }
 }
 
-/** The top of every screen that isn't home: a way back, and what this is. */
+/** The top of every screen that isn't home: a way back, what this is, and his seat ([seat]), where he comes to sit. */
 @Composable
-fun ScreenHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
+fun ScreenHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, seat: Boolean = true, trailing: @Composable RowScope.() -> Unit = {}) {
     val p = LocalPalette.current
     Row(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -139,6 +141,7 @@ fun ScreenHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifie
         IconButton(Icon.BACK, "Back", background = p.card, modifier = Modifier.floating(CircleShape, lift = 6.dp), onClick = onBack)
         BasicText(title, style = Type.header.copy(color = p.text), modifier = Modifier.weight(1f))
         trailing()
+        if (seat) Box(Modifier.size(CREATURE_SEAT_SIZE).creatureHome())
     }
 }
 
@@ -176,8 +179,7 @@ fun WorkingDots(color: Color, modifier: Modifier = Modifier) {
 
 /** What listening looks like: a row of bars rising and falling. */
 @Composable
-fun VoiceBars(active: Boolean, modifier: Modifier = Modifier, bars: Int = 12, height: Dp = 44.dp) {
-    val p = LocalPalette.current
+fun VoiceBars(active: Boolean, modifier: Modifier = Modifier, bars: Int = 12, height: Dp = 44.dp, color: Color = LocalPalette.current.accent) {
     val t by rememberInfiniteTransition(label = "voice")
         .animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "phase")
     Canvas(modifier.height(height).width(height * bars * 0.22f)) {
@@ -186,7 +188,7 @@ fun VoiceBars(active: Boolean, modifier: Modifier = Modifier, bars: Int = 12, he
             // Two waves out of step, so no two bars move together.
             val wave = 0.5f + 0.28f * sin(2 * PI * (t + i * 0.17)).toFloat() + 0.22f * sin(2 * PI * (2 * t + i * 0.31)).toFloat()
             val h = (size.height * if (active) 0.2f + 0.8f * wave else 0.2f).coerceAtLeast(w)
-            drawRoundRect(p.accent, Offset(i * 2 * w, (size.height - h) / 2f), Size(w, h), CornerRadius(w / 2f))
+            drawRoundRect(color, Offset(i * 2 * w, (size.height - h) / 2f), Size(w, h), CornerRadius(w / 2f))
         }
     }
 }

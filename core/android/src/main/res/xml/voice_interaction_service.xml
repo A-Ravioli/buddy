@@ -6,5 +6,5 @@
     android:recognitionService="buddy.android.voice.BuddyVoiceInteractionService"
     android:settingsActivity="buddy.android.ui.TimelineActivity"
     android:supportsAssist="true"
-    android:supportsLaunchFromKeyguard="false"
+    android:supportsLaunchVoiceAssistFromKeyguard="false"
     android:supportsLocalInteraction="true" />
