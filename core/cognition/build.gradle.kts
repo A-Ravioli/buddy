@@ -28,6 +28,7 @@ dependencies {
     api(project(":core:style"))
     implementation(libs.anthropic.java)
     implementation(libs.jackson.annotations)
+    implementation(libs.jackson.databind)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.sqlite.jdbc)

@@ -107,7 +107,7 @@ object Brain {
         buddy.actuation.Actions.register(buddy.automation.Recipes.RESCHEDULE_DELIVERY, listOf("package", "tracking", "day"))
         buddy.actuation.Actions.register(buddy.automation.Recipes.START_RETURN, listOf("package", "order_id", "reason"))
         buddy.actuation.Actions.register(Pilot.DRIVE_APP, listOf("goal"))
-        eyes = client?.let { VisionFallback(it) }
+        eyes = client?.let { c -> VisionFallback(c, onError = { Log.w(BuddyApp.TAG, "could not look", it) }) }
         val dm = appContext.resources.displayMetrics
         val captureDriver = buddy.android.automation.CaptureDriver(appContext, dm.widthPixels, dm.heightPixels)
         val recipes = object : buddy.actuation.RecipeRunnerFacade {

@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.KeyEvent
+import android.view.WindowManager
 import buddy.android.BuddyApp
 import buddy.android.capture.BuddyContentCaptureService
 import buddy.android.device.Apps
@@ -28,9 +29,9 @@ import java.io.ByteArrayOutputStream
  * Its pixels land in an [ImageReader], which is both what he looks at and what you see when you
  * watch him ([onFrame], at most [FPS] times a second and only when something moves). One app at a time. [close] takes the display away and its apps with it.
  *
- * VERIFY on the build host: a trusted display needs ADD_TRUSTED_DISPLAY, which the
- * platform-signed app holds; without it apps launch but ignore the touches. An app that marks
- * its window secure comes out black here, and he will say he can't see it.
+ * It needs ADD_TRUSTED_DISPLAY, which the platform-signed app holds; without it apps launch but
+ * ignore the touches. An app that marks its window secure comes out black here, and he will say
+ * he can't see it.
  */
 class BackgroundScreen(private val context: Context, private val onFrame: (Bitmap) -> Unit) : Hands, AutoCloseable {
     private val thread = HandlerThread("buddy-screen").apply { start() }
@@ -47,12 +48,24 @@ class BackgroundScreen(private val context: Context, private val onFrame: (Bitma
     @Volatile
     private var lastFrameAt = 0L
 
+    /** When an app was last put on it, until that app has drawn something. */
+    @Volatile
+    private var openedAt = 0L
+
     /** The app that is open, by package. */
     @Volatile
     var app: String? = null
         private set
 
     init {
+        // Left alone, Android puts the keyboard for a screen like this on the real one, so it
+        // would come up over whatever you are doing each time he typed. He types without it.
+        try {
+            context.getSystemService(WindowManager::class.java)
+                .setDisplayImePolicy(display.display.displayId, WindowManager.DISPLAY_IME_POLICY_HIDE)
+        } catch (t: Throwable) {
+            Log.w(BuddyApp.TAG, "his keyboard may show on the real screen", t)
+        }
         reader.setOnImageAvailableListener({ grab() }, handler)
     }
 
@@ -108,8 +121,11 @@ class BackgroundScreen(private val context: Context, private val onFrame: (Bitma
 
     override fun back(): Boolean = input.key(KeyEvent.KEYCODE_BACK)
 
-    /** Until the picture has held still for a moment, or long enough. */
+    /** Until the picture has held still for a moment, or long enough. An app that is only just starting gets longer to appear. */
     override fun settle() {
+        val appears = SystemClock.uptimeMillis() + OPEN_MAX_MS
+        while (lastFrameAt < openedAt && SystemClock.uptimeMillis() < appears) Thread.sleep(60)
+        openedAt = 0L
         val deadline = SystemClock.uptimeMillis() + SETTLE_MAX_MS
         Thread.sleep(SETTLE_MS)
         while (SystemClock.uptimeMillis() < deadline && SystemClock.uptimeMillis() - lastFrameAt < SETTLE_MS) Thread.sleep(60)
@@ -121,6 +137,8 @@ class BackgroundScreen(private val context: Context, private val onFrame: (Bitma
 
     private fun launch(pkg: String, displayId: Int): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        // Opening what is already open may change nothing, so there is no new picture to wait for.
+        if (displayId == display.display.displayId && (pkg != app || frame == null)) openedAt = SystemClock.uptimeMillis()
         return try {
             context.startActivity(
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -149,6 +167,7 @@ class BackgroundScreen(private val context: Context, private val onFrame: (Bitma
         const val FOCUS_MS = 250L
         const val SETTLE_MS = 350L
         const val SETTLE_MAX_MS = 2_500L
+        const val OPEN_MAX_MS = 10_000L
         val LATE = Any()
 
         /** Its own content and focus, real touch, and nothing left behind on the phone when it goes. */

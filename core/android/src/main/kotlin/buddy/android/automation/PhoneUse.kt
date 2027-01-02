@@ -99,6 +99,11 @@ object PhoneUse {
             Log.i(BuddyApp.TAG, "pilot: ${r.reason} after ${r.trace.size} step(s)")
             onEnd(r.ok, r.say)
             return Outcome(r.ok, "${r.reason}: ${r.say}", needsUserIn = screen.app.takeIf { r.reason == "needs_you" })
+        } catch (t: Throwable) {
+            // He said "On it", so he has to say this too.
+            Log.e(BuddyApp.TAG, "using the phone broke", t)
+            onEnd(false, "Something broke on my side, so I stopped.")
+            return Outcome(false, "broke: $t")
         } finally {
             pilot = null
             screen.close()

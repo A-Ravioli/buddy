@@ -8,7 +8,6 @@ import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.MessageParam
 import com.anthropic.models.messages.OutputConfig
 import com.anthropic.models.messages.StopReason
-import com.anthropic.models.messages.StructuredOutputConfig
 import com.anthropic.models.messages.TextBlockParam
 import com.anthropic.models.messages.ThinkingConfigAdaptive
 
@@ -51,7 +50,7 @@ class AnthropicCloudModel(
             builder.addMessage(MessageParam.builder().role(MessageParam.Role.SYSTEM).content(operator).build())
         }
         val params = builder
-            .outputConfig(StructuredOutputConfig.builder<T>().format(schema).effort(effort).build())
+            .outputConfig(AnswerShape.config(schema, effort))
             .build()
 
         return try {
@@ -71,7 +70,7 @@ class AnthropicCloudModel(
                     .orElse("refusal")
                 return base.copy(status = "refusal", detail = detail)
             }
-            val value: T? = response.content().firstOrNull { it.isText() }?.asText()?.text()
+            val value: T? = AnswerShape.read(response, schema)
             if (value == null) base.copy(status = "error", detail = "no structured content") else base.copy(value = value)
         } catch (e: AnthropicServiceException) {
             if (operator != null && e.statusCode() == 400 && (e.message ?: "").contains("role", ignoreCase = true)) {
