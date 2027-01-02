@@ -1,6 +1,10 @@
 package buddy.android.capture
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.service.contentcapture.ContentCaptureService
@@ -33,6 +37,25 @@ class BuddyContentCaptureService : ContentCaptureService() {
         val nodes = LinkedHashMap<AutofillId, ViewNode>()
         var pending: Runnable? = null
     }
+
+    private val installs = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = readEverything()
+    }
+
+    override fun onConnected() {
+        super.onConnected()
+        readEverything()
+        registerReceiver(installs, IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") })
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(installs) }
+        super.onDestroy()
+    }
+
+    /** Android sends the service nothing until it names the apps it wants, so he names them all but himself. */
+    private fun readEverything() =
+        setContentCaptureWhitelist(packageManager.getInstalledPackages(0).map { it.packageName }.toSet() - packageName, null)
 
     override fun onCreateContentCaptureSession(context: ContentCaptureContext, sessionId: ContentCaptureSessionId) {
         val component: ComponentName? = context.activityComponent

@@ -38,6 +38,24 @@ class CreatureBrainTest {
         return last
     }
 
+    @Test
+    fun `a slow phone slows him down but never blows him up`() {
+        for (slow in listOf(40f, 70f, 100f, 2_000f)) {
+            val b = brain()
+            b.touch(Touch.Tap(b.x, b.y))
+            repeat(600) {
+                val f = b.tick(slow)
+                assertTrue(listOf(f.x, f.y, f.squashX, f.squashY, f.lean, f.gazeX, f.gazeY).all(Float::isFinite), "frame $it at $slow ms: $f")
+            }
+            // Leave him be: he comes to rest in his own shape, not pinned flat.
+            b.update(World(bounds, radius, reducedMotion = true))
+            repeat(60) { b.tick(slow) }
+            val f = b.tick(slow)
+            assertEquals(1f, f.squashX, 0.05f, "at $slow ms")
+            assertEquals(1f, f.squashY, 0.05f, "at $slow ms")
+        }
+    }
+
     private fun overlapsAny(f: CreatureFrame, obstacles: List<Rect>) =
         obstacles.firstOrNull { it.overlapsCircle(f.x, f.y, radius) }
 

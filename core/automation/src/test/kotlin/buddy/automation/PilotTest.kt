@@ -24,7 +24,9 @@ class PilotTest {
         val did = ArrayList<String>()
         override fun open(app: String): Boolean { did += "open $app"; return true }
         override fun look() = screen
-        override fun tap(x: Int, y: Int): Boolean { did += "tap $x,$y"; return true }
+        /** How many taps miss before one lands. */
+        var misses = 0
+        override fun tap(x: Int, y: Int): Boolean { did += "tap $x,$y"; return misses-- <= 0 }
         override fun type(x: Int, y: Int, text: String): Boolean { did += "type $text"; return true }
         override fun scroll(down: Boolean): Boolean { did += "scroll"; return true }
         override fun back(): Boolean { did += "back"; return true }
@@ -40,6 +42,27 @@ class PilotTest {
     }
 
     private fun tap(label: String, commits: Boolean = false) = Move(MoveKind.TAP, 50, 150, label = label, commits = commits)
+
+    @Test
+    fun `a tap that misses is tried again, and three in a row is enough`() {
+        val phone = Phone(look(button("Thursday"))).apply { misses = 1 }
+        val r = Pilot(phone, script(tap("Thursday"), tap("Thursday"))).run("a table")
+        assertTrue(r.ok)
+        assertEquals(1, r.trace.count { it == "tapped Thursday" }, "only the one that landed: ${r.trace}")
+
+        val dead = Pilot(Phone(look(button("Thursday"))).apply { misses = 99 }, script(tap("A"), tap("B"), tap("C"), tap("D"))).run("a table")
+        assertEquals("input_failed", dead.reason)
+    }
+
+    @Test
+    fun `after a no, he does not think he did it`() {
+        val phone = Phone(look(button("Book")))
+        lateinit var p: Pilot
+        p = Pilot(phone, script(tap("Book", commits = true))) { if (it.status == PilotStatus.ASKING) kotlin.concurrent.thread { p.answer(false) } }
+        val r = p.run("a table")
+        assertTrue(phone.did.none { it.startsWith("tap") })
+        assertTrue(r.trace.none { it.startsWith("tapped") }, r.trace.toString())
+    }
 
     @Test
     fun `it opens, looks, moves and says when it is done`() {

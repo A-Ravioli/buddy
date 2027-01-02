@@ -180,16 +180,16 @@ class CreatureBrain(
             }
             if (world.mood == Mood.LISTENING) summonedMs = 0f else summonedMs = max(0f, summonedMs - dt)
 
-            if (world.reducedMotion) park() else {
-                decide()
-                var left = dt
-                while (left > 0f) {
-                    val h = min(left, SUBSTEP_MS)
-                    step(h / 1000f)
-                    left -= h
-                }
+            if (world.reducedMotion) park() else decide()
+            // In small steps, however long the frame took: a stiff spring given one big step
+            // gains on every swing, and on a stuttering phone that ends with him gone.
+            var left = dt
+            while (left > 0f) {
+                val h = min(left, SUBSTEP_MS)
+                if (!world.reducedMotion) step(h / 1000f)
+                animateFace(h / 1000f)
+                left -= h
             }
-            animateFace(dt / 1000f)
         }
         return frame()
     }

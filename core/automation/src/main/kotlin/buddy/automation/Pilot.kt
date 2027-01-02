@@ -151,6 +151,7 @@ class Pilot(
         var same = 0
         var previous: Move? = null
         var moves = 0
+        var missed = 0
         while (moves < maxMoves) {
             if (synchronized(lock) { stopped }) return end(false, "stopped", "Stopped.")
             if (synchronized(lock) { handed }) {
@@ -189,7 +190,7 @@ class Pilot(
                     if (Guard.commits(move, label)) {
                         when (ask(move, label)) {
                             Reply.YES -> tap(move)
-                            Reply.NO -> true
+                            Reply.NO -> { hands.settle(); continue }
                             Reply.NOBODY -> return end(false, "unanswered", "I didn't want to do that without you.")
                         }
                     } else {
@@ -210,8 +211,11 @@ class Pilot(
                 MoveKind.BACK -> { show(PilotStatus.ACTING); hands.back() }
                 MoveKind.WAIT -> { show(PilotStatus.ACTING); true }
             }
-            if (!worked) return end(false, "input_failed", "The phone wouldn't let me.")
-            note(describe(move))
+            // Apps swap windows under a finger all the time, so one miss only means look again.
+            if (worked) { missed = 0; note(describe(move)) } else {
+                if (++missed >= 3) return end(false, "input_failed", "The phone wouldn't let me.")
+                note("that didn't land; look again")
+            }
             hands.settle()
         }
         return end(false, "out_of_moves", "That took longer than it should have, so I stopped.")
