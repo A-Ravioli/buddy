@@ -10,8 +10,8 @@
 # It is stock Android 16 with buddy installed as one of the platform's own apps, which works
 # because the plain emulator images are signed with AOSP's public test key (see
 # core/android-app/build.gradle.kts). What the buddy OS build would do in its overlay, this does
-# with adb. Not here: the lock screen, the boot animation, and the setup wizard's half of the
-# first run. Safe to run again; it picks up where it is.
+# with adb. Not here: reading the text of other apps, the lock screen, the boot animation, and the
+# setup wizard's half of the first run. Safe to run again; it picks up where it is.
 #
 # Written for the bash 3.2 that macOS ships.
 set -euo pipefail
@@ -178,14 +178,6 @@ start_phone() {
     as_root
 }
 
-restart_android() {
-    phone stop
-    phone setprop sys.boot_completed 0
-    phone start
-    wait_for_phone
-    as_root
-}
-
 # ---- buddy
 
 get_key() {
@@ -225,18 +217,6 @@ set_up() {
     phone cmd deviceidle whitelist "+$PKG" >/dev/null || true
     # Swipes, not three buttons under him.
     phone cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
-    # Reading the text on the screen. Android decides whether to have that service at all as it
-    # starts, so the first time it has to start again. Which app it is comes from the framework's
-    # own resources: an overlay, which doesn't outlive a restart, so it is put back every time.
-    if [[ "$(phone device_config get content_capture service_explicitly_enabled | tr -d '\r')" != true ]]; then
-        phone device_config put content_capture service_explicitly_enabled true
-        restart_android
-    fi
-    phone cmd overlay fabricate --target android --name buddy_capture android:string/config_defaultContentCaptureService 0x03 "$PKG/buddy.android.capture.BuddyContentCaptureService" || true
-    phone cmd overlay enable --user current com.android.shell:buddy_capture || true
-    # Off and on, so it looks again.
-    phone cmd content_capture set default-service-enabled 0 false >/dev/null || true
-    phone cmd content_capture set default-service-enabled 0 true >/dev/null || true
 }
 
 # Typed here, and kept only on the virtual phone, in the app's own storage.

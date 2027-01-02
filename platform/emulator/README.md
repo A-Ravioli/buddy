@@ -33,8 +33,9 @@ the permissions he has in the real build: the hidden screen he uses apps on, tou
 roles. `core/android-app` builds that app from the same sources as the OS build, and `run.sh`
 does with `adb` what `platform/overlay` and `platform/config` do there.
 
-Missing, because they are changes to Android itself: the lock screen, the boot animation, and
-the setup steps of the first run. The image has no Google apps and no Play Store, so bring apps
+Missing, because they are changes to Android itself: reading the text in other apps (so here he
+goes by the picture alone), the lock screen, the boot animation, and the setup steps of the
+first run. The image has no Google apps and no Play Store, so bring apps
 as APKs. A Mac says nothing about battery, or about how smooth he is on a phone.
 
 Never sign anything for a real phone with that key. Everyone has it.
