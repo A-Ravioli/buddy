@@ -203,7 +203,7 @@ get_key() {
 
 build() {
     say "Building buddy"
-    (cd "$ROOT" && ./gradlew -q -Papp :core:android-app:assembleDebug)
+    (cd "$ROOT" && ./gradlew -q -Dorg.gradle.jvmargs=-Xmx3g -Papp :core:android-app:assembleDebug)
 }
 
 install() {
@@ -223,15 +223,20 @@ set_up() {
     phone appops set "$PKG" SYSTEM_ALERT_WINDOW allow || true
     phone appops set "$PKG" GET_USAGE_STATS allow || true
     phone cmd deviceidle whitelist "+$PKG" >/dev/null || true
-    # Reading the text on the screen. The service is named in the framework's own resources, so
-    # it takes a resource overlay, and Android has to start again to read it.
-    local service="$PKG/buddy.android.capture.BuddyContentCaptureService" now
-    now="$(phone dumpsys content_capture 2>/dev/null || true)"
-    if [[ "$now" != *"$service"* ]]; then
-        phone cmd overlay fabricate --target android --name buddy_capture android:string/config_defaultContentCaptureService 0x03 "$service" || true
-        phone cmd overlay enable --user current com.android.shell:buddy_capture || true
+    # Swipes, not three buttons under him.
+    phone cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
+    # Reading the text on the screen. Android decides whether to have that service at all as it
+    # starts, so the first time it has to start again. Which app it is comes from the framework's
+    # own resources: an overlay, which doesn't outlive a restart, so it is put back every time.
+    if [[ "$(phone device_config get content_capture service_explicitly_enabled | tr -d '\r')" != true ]]; then
+        phone device_config put content_capture service_explicitly_enabled true
         restart_android
     fi
+    phone cmd overlay fabricate --target android --name buddy_capture android:string/config_defaultContentCaptureService 0x03 "$PKG/buddy.android.capture.BuddyContentCaptureService" || true
+    phone cmd overlay enable --user current com.android.shell:buddy_capture || true
+    # Off and on, so it looks again.
+    phone cmd content_capture set default-service-enabled 0 false >/dev/null || true
+    phone cmd content_capture set default-service-enabled 0 true >/dev/null || true
 }
 
 # Typed here, and kept only on the virtual phone, in the app's own storage.
@@ -243,13 +248,23 @@ give_key() {
         echo
     fi
     [[ -n "$key" ]] || die "No key given. He works without one, but can't use apps for you."
-    printf '%s' "$key" | adb shell "run-as $PKG sh -c 'mkdir -p files/cloud && cat > files/cloud/api_key && chmod 600 files/cloud/api_key'"
+    # As root and then made his: one of the platform's own apps can't read what run-as writes.
+    as_root
+    printf '%s' "$key" | adb shell "
+        set -e
+        cd /data/data/$PKG/files
+        mkdir -p cloud
+        cat > cloud/api_key
+        chown -R \$(stat -c %u:%g .) cloud
+        chcon -R \$(stat -c %C .) cloud
+        chmod 700 cloud
+        chmod 600 cloud/api_key" || die "Could not give him the key."
     phone am force-stop "$PKG"
     open_him
     say "He has it."
 }
 
-has_key() { phone "run-as $PKG sh -c 'test -s files/cloud/api_key'" >/dev/null 2>&1; }
+has_key() { phone "test -s /data/data/$PKG/files/cloud/api_key" >/dev/null 2>&1; }
 
 open_him() { phone am start -n "$PKG/buddy.android.surface.SurfaceActivity" >/dev/null; }
 
