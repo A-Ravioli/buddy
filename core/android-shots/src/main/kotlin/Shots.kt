@@ -30,6 +30,7 @@ import buddy.android.surface.home.CallsScreen
 import buddy.android.surface.home.ConversationScreen
 import buddy.android.surface.home.Decision
 import buddy.android.surface.home.Exchange
+import buddy.android.surface.home.HomeActions
 import buddy.android.surface.home.HomeScreen
 import buddy.android.surface.home.PhoneScreen
 import buddy.android.surface.home.PlaygroundScreen
@@ -89,7 +90,12 @@ fun main(args: Array<String>) {
     val morning = quiet.copy(items = listOf(decision, reply), brief = "Morning. Quiet night. Two things need you, everything else is handled.")
     val replying = quiet.copy(items = listOf(reply), brief = "Sam wants to know about Sunday.")
 
+    // Just the screens asked for, by number, while working on them: --just=07,08
+    val just = args.firstOrNull { it.startsWith("--just=") }?.substringAfter('=')?.split(',')
+    fun wanted(name: String) = just == null || name.substringBefore('-') in just
+
     fun shot(name: String, palette: Palette, ms: Long = 700L, content: @Composable () -> Unit) {
+        if (!wanted(name)) return
         Clocked(ctx, palette, 780, 1688, 2f, content).use { c ->
             c.advance(ms, stepMs = 33L)
             c.capture().writePng(File(out, "$name.png"))
@@ -100,16 +106,18 @@ fun main(args: Array<String>) {
         HomeScreen(state, mood, beat?.using, beat?.frame, watching, prefill = typed, nudge = nudge)
     }
     val app = TablesApp(ctx)
+    val darkApp = TablesApp(ctx, dark = true)
     val apps = sampleApps(ctx)
     // Just the GIFs asked for, while working on one: --only=trip,perch
     args.firstOrNull { it.startsWith("--only=") }?.let {
-        motion(ctx, File(out, "docs").apply { mkdirs() }, app, quiet, morning, it.substringAfter('=').split(','))
+        motion(ctx, File(out, "docs").apply { mkdirs() }, app, quiet, morning, it.substringAfter('=').split(','), frames = args.contains("--frames"))
         return
     }
 
     // A screen with the roaming creature over it, as SurfaceActivity draws it: the stage on
     // a fixed seed, run on a fixed frame clock for [ms] before the picture is taken.
     fun staged(name: String, palette: Palette, state: SurfaceState?, mood: Mood, ms: Long, size: Dp, seed: Long = SEED, face: Expression? = null, screen: @Composable () -> Unit) {
+        if (!wanted(name)) return
         Staged(ctx, palette, 780, 1688, 2f, seed, mutableStateOf(mood), state?.asking?.id, size = mutableStateOf(size), face = face, screen = screen).use { s ->
             s.clocked.advance(ms, stepMs = 33L)
             s.clocked.capture().writePng(File(out, "$name.png"))
@@ -123,9 +131,9 @@ fun main(args: Array<String>) {
         staged("04-reply-$look", palette, replying, Mood.NEEDS_YOU, 6_000L, CREATURE_ASKING_SIZE, screen = home(replying, Mood.NEEDS_YOU))
         staged("05-listening-$look", palette, quiet, Mood.LISTENING, 2_100L, CREATURE_HOME_SIZE, screen = home(quiet, Mood.LISTENING))
         staged("06-typing-$look", palette, quiet, Mood.RESTING, 1_700L, CREATURE_HOME_SIZE, screen = home(quiet, Mood.RESTING, typed = "Book a table for"))
-        staged("07-using-$look", palette, quiet, Mood.WORKING, 1_700L, CREATURE_HOME_SIZE, screen = home(quiet, Mood.WORKING, beat = app.looking))
-        staged("08-watching-$look", palette, quiet, Mood.WORKING, 2_400L, CREATURE_CURSOR_SIZE, screen = home(quiet, Mood.WORKING, beat = app.picking, watching = true))
-        staged("09-may-i-$look", palette, quiet, Mood.NEEDS_YOU, 2_400L, CREATURE_CURSOR_SIZE, screen = home(quiet, Mood.NEEDS_YOU, beat = app.asking, watching = true))
+        staged("07-using-$look", palette, quiet, Mood.WORKING, 1_700L, CREATURE_HOME_SIZE, screen = home(quiet, Mood.WORKING, beat = (if (palette.dark) darkApp else app).looking))
+        staged("08-watching-$look", palette, quiet, Mood.WORKING, 2_400L, CREATURE_CURSOR_SIZE, screen = home(quiet, Mood.WORKING, beat = (if (palette.dark) darkApp else app).picking, watching = true))
+        staged("09-may-i-$look", palette, quiet, Mood.NEEDS_YOU, 2_400L, CREATURE_CURSOR_SIZE, screen = home(quiet, Mood.NEEDS_YOU, beat = (if (palette.dark) darkApp else app).asking, watching = true))
         // Where a screen is about something else he is on his seat in the corner of it.
         fun seated(name: String, screen: @Composable () -> Unit) = staged("$name-$look", palette, null, Mood.RESTING, 1_500L, CREATURE_SEAT_SIZE, screen = screen)
         seated("10-phone") { PhoneScreen(apps, onBack = {}, onEssential = {}, onOpen = {}) }
@@ -149,6 +157,15 @@ fun main(args: Array<String>) {
                 onAnswer = {}, onEnd = {}, onMute = {}, onSpeaker = {},
             )
         }
+    }
+
+    // His light in another colour, to choose by.
+    val blue = Palettes.light.copy(aura = listOf(Color(0xFF1E5BFF), Color(0xFF17B8FF), Color(0xFF7B5CFF), Color(0xFF2A3DFF), Color(0xFF2FE0FF)))
+    staged("08b-watching-blue", blue, quiet, Mood.WORKING, 2_400L, CREATURE_CURSOR_SIZE, screen = home(quiet, Mood.WORKING, beat = app.picking, watching = true))
+    staged("08c-watching-blue-dark", Palettes.dark.copy(aura = blue.aura), quiet, Mood.WORKING, 2_400L, CREATURE_CURSOR_SIZE, screen = home(quiet, Mood.WORKING, beat = darkApp.picking, watching = true))
+    if (just != null) {
+        for (f in out.listFiles { f -> f.extension == "png" }!!) ImageIO.read(f).inPhone().writePng(File(out, "framed/${f.name}"))
+        return
     }
 
     // Every expression, and the creature moving: on a fixed seed and frame clock, with
@@ -213,7 +230,7 @@ fun main(args: Array<String>) {
     // The README's images, assembled from the above into docs/.
     val docs = File(out, "docs").apply { mkdirs() }
     fun png(name: String) = ImageIO.read(File(out, "$name.png"))
-    fun row(name: String, width: Int, vararg shots: String) = panels(shots.map(::png), width).writePng(File(docs, "$name.png"))
+    fun row(name: String, width: Int, vararg shots: String) = panels(shots.map { png(it).let { s -> if (it.startsWith("08") || it.startsWith("09")) s.inPhone() else s } }, width).writePng(File(docs, "$name.png"))
     row("home", 360, "01-home-light", "03-asking-light", "04-reply-light")
     row("talking", 300, "02-standing-light", "05-listening-light", "06-typing-light", "07-using-light")
     row("using", 360, "07-using-light", "08-watching-light", "09-may-i-light")
@@ -230,14 +247,17 @@ fun main(args: Array<String>) {
 }
 
 /** Everything that moves, as GIFs. */
-private fun motion(ctx: Context, docs: File, app: TablesApp, quiet: SurfaceState, morning: SurfaceState, only: List<String>? = null) {
+private fun motion(ctx: Context, docs: File, app: TablesApp, quiet: SurfaceState, morning: SurfaceState, only: List<String>? = null, frames: Boolean = false) {
     val light = Palettes.light
     // Drawn one after another on this thread, encoded alongside.
     val encoding = ArrayList<CompletableFuture<Void>>()
-    fun gif(name: String, width: Int = 300, frames: () -> List<BufferedImage>) {
+    fun gif(name: String, width: Int = 300, dither: Boolean = false, draw: () -> List<BufferedImage>) {
         if (only != null && name !in only) return
-        val drawn = frames().map { it.scaledTo(width) }
-        encoding += CompletableFuture.runAsync { writeGif(File(docs, "$name.gif"), drawn, listOf(GIF_FRAME_MS.toInt())) }
+        val drawn = draw()
+        // --frames: every frame as it was drawn, to make a film of something better than a GIF.
+        if (frames) return drawn.forEachIndexed { i, f -> ImageIO.write(f, "png", File(docs, "$name-%04d.png".format(i))) }
+        val small = drawn.map { it.scaledTo(width) }
+        encoding += CompletableFuture.runAsync { writeGif(File(docs, "$name.gif"), small, listOf(GIF_FRAME_MS.toInt()), dither) }
     }
 
     // The first run, start to finish.
@@ -257,38 +277,42 @@ private fun motion(ctx: Context, docs: File, app: TablesApp, quiet: SurfaceState
         }
     }
     // Asked for something, he goes and does it. Watched from the second beat on.
-    gif("use") {
+    gif("use", width = 260, dither = true) {
+        val d = if (frames) 1.5f else 1f
         val beat = mutableStateOf<TablesApp.Beat?>(null)
         val watching = mutableStateOf(false)
         val mood = mutableStateOf(Mood.LISTENING)
         val state = mutableStateOf(quiet)
         val size = mutableStateOf(CREATURE_HOME_SIZE)
-        Staged(ctx, light, 390, 844, 1f, SEED, mood, size = size) {
-            HomeScreen(state.value, mood.value, beat.value?.using, beat.value?.frame, watching.value)
+        Staged(ctx, light, (390 * d).toInt(), (844 * d).toInt(), d, SEED, mood, size = size) {
+            HomeScreen(
+                state.value, mood.value, beat.value?.using, beat.value?.frame, watching.value,
+                actions = HomeActions(onWatch = { watching.value = it; size.value = CREATURE_CURSOR_SIZE }),
+            )
         }.use { s ->
             s.clocked.advance(900L)
-            val frames = ArrayList(s.clocked.record(1_500L))
+            val film = ArrayList(s.clocked.record(1_500L))
             fun play(b: TablesApp.Beat) {
                 beat.value = b
                 mood.value = if (b.using?.now?.question != null) Mood.NEEDS_YOU else Mood.WORKING
-                frames += s.clocked.record(b.ms)
+                film += s.clocked.record(b.ms)
             }
             state.value = quiet.copy(exchange = Exchange("Book a table for two on Thursday", null))
             mood.value = Mood.WORKING
-            frames += s.clocked.record(1_200L)
+            film += s.clocked.record(1_200L)
             play(app.looking)
-            watching.value = true
-            size.value = CREATURE_CURSOR_SIZE
+            // The button.
+            film += s.clocked.touching(List(2) { 243f * d to 590f * d }, 200L)
             for (b in listOf(app.looking, app.choosing, app.picking, app.picked, app.asking, app.booking, app.done)) play(b)
             beat.value = null
             watching.value = false
             size.value = CREATURE_HOME_SIZE
             mood.value = Mood.DONE
             state.value = quiet.copy(exchange = Exchange("", "Booked. Lina's, Thursday at half seven, for two."))
-            frames += s.clocked.record(1_500L)
+            film += s.clocked.record(1_500L)
             mood.value = Mood.RESTING
-            frames += s.clocked.record(2_200L)
-            frames
+            film += s.clocked.record(2_200L)
+            film.map { it.inPhone() }
         }
     }
     // Something needs you: he is at home, and then he has brought it and is sitting on it.

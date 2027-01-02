@@ -55,7 +55,7 @@ snapshot types and a call to `Ingest.submit`.
 | `surface/lockscreen/` | buddy's face as a plain View for SystemUI to host, the settings channel it reads his mood from, the secure settings that strip the lock screen back to it, and the chrome buddy turns off |
 | `surface/home/` | Him and what he is saying; the one thing he has brought you; watching him in an app; the phone underneath (apps, calls, texts); the timeline; the network picker; the playground |
 | `surface/theme/` | Two looks (light with an orange buddy, dark in black and white; follows the phone unless told otherwise), a companion per domain, the typeface (Geist, OFL) |
-| `surface/kit/` | What every screen is built from: floating pills, buttons that give, the icons |
+| `surface/kit/` | What every screen is built from: floating pills, buttons that give, the icons, and `Aura`, his light round the glass while you watch him use the phone (an AGSL program, run by `Light`) |
 | `device/Torch.kt` | The torch, which buddy holds now that the quick settings panel is gone |
 | `device/Arrival.kt` | How buddy announces himself: a generated chime and a tap, quiet in quiet hours |
 | `device/Apps.kt` | The way into an app, asked for by name, now that there is no launcher |

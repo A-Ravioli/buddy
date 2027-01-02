@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import buddy.android.automation.Using
 import buddy.android.surface.creature.Mood
@@ -74,9 +75,10 @@ data class HomeActions(
  * when they have been read.
  *
  * Two things change that. When something needs you he brings it, one at a time, and sits on it
- * ([Asking]). And when he is using an app you can watch ([WatchScreen]): he gets small, hops
- * into it and does it in front of you.
+ * ([Asking]). And when he is using an app he gets on with it in the background, and you can watch
+ * if you like ([WatchScreen]): the app fills the phone, and he does it in front of you.
  *
+ * @param corner the radius of the screen's own corners.
  * @param nudge counts taps on him; each one makes him say how things stand.
  */
 @Composable
@@ -89,14 +91,22 @@ fun HomeScreen(
     prefill: String = "",
     nudge: Int = 0,
     actions: HomeActions = HomeActions(),
+    corner: Dp = 44.dp,
 ) {
     val p = LocalPalette.current
     val life = LocalCreatureLife.current
+    val send = { words: String ->
+        life?.cue(Cue.GULP)
+        actions.onSend(words)
+    }
+    if (using != null && watching) {
+        WatchScreen(using, frame, actions.copy(onSend = send), listening = mood == Mood.LISTENING, corner = corner)
+        return
+    }
     var typing by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
         val asking = state.asking
         when {
-            using != null && watching -> WatchScreen(using, frame, actions, Modifier.weight(1f))
             using == null && asking != null && mood != Mood.LISTENING -> Asking(state, asking, actions, Modifier.weight(1f))
             else -> Alone(state, mood, using, frame, nudge, actions, Modifier.weight(1f))
         }
@@ -106,10 +116,7 @@ fun HomeScreen(
             prefill = prefill,
             onTyping = { typing = it },
             onPrefillConsumed = actions.onPrefillConsumed,
-            onSend = {
-                life?.cue(Cue.GULP)
-                actions.onSend(it)
-            },
+            onSend = send,
             onHoldStart = actions.onHoldStart,
             onHoldEnd = actions.onHoldEnd,
             onPhone = actions.onPhone,

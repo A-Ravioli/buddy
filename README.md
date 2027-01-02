@@ -17,11 +17,11 @@ he is using is made up, so as not to borrow anyone's.
 <table>
 <tr>
 <td width="50%" align="center"><img src="docs/shots/alive.gif" width="260" alt="buddy filling the screen: he drifts, blinks and looks about, follows a finger with his eyes, leans out towards it, and dents where it touches him"></td>
-<td width="50%" align="center"><img src="docs/shots/use.gif" width="260" alt="Asked to book a table, buddy turns while he works, then shrinks and hops into the app, taps through it himself, stops to ask before reserving, and comes back to say it is booked"></td>
+<td width="50%" align="center"><img src="docs/shots/use.gif" width="260" alt="Asked to book a table, buddy turns while he works; Watch is pressed and the app fills the phone with his light glowing round its edge; he hops in, taps through it, stops to ask before reserving, and comes back to say it is booked"></td>
 </tr>
 <tr>
 <td align="center"><b>He is the phone.</b> He drifts, breathes and looks about. His eyes follow your finger; his body reaches for it, and gives when you touch him.</td>
-<td align="center"><b>He uses it for you.</b> Ask, and he goes and does it. Watch, and he hops into the app and does it in front of you.</td>
+<td align="center"><b>He uses it for you.</b> Ask, and he gets on with it in the background. Press Watch, and the phone is his while you look on.</td>
 </tr>
 </table>
 
@@ -68,10 +68,12 @@ him and goes again once it has been read.
 
 ![Working in the background; watching him in the app; asking before he commits you](docs/shots/using.png)
 
-Left: he works on a second display with no glass, so nothing you are doing is interrupted.
-Middle: watching. That is the app's real screen, and he is the cursor. Say "Friday, not
+Left: he works on a second display with no glass, so nothing you are doing is interrupted, and
+there is a button to watch. Middle: watching. The app fills the phone, live, and he is the
+cursor in it. His light runs round the edge of the glass for as long as he has hold of it, flares
+when he touches something, and deepens at the foot, where the controls are: say "Friday, not
 Thursday" and he changes course; take over and the app comes to your own screen exactly as it
-is, and he carries on when you hand it back. Right: before anything that commits you (sending,
+is, and he carries on when you hand it back; or leave him to it. Right: before anything that commits you (sending,
 paying, booking, deleting) he stops and asks. The button he shows you says what the app's own
 button says, not his account of it.
 

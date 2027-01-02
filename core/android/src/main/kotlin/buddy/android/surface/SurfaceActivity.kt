@@ -11,12 +11,14 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import android.view.RoundedCorner
 import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,7 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import buddy.android.BuddyApp
 import buddy.android.automation.PhoneUse
 import buddy.android.cognition.Brain
@@ -57,10 +62,12 @@ import buddy.android.surface.home.PhoneScreen
 import buddy.android.surface.home.PlaygroundScreen
 import buddy.android.surface.home.TextsScreen
 import buddy.android.surface.home.TimelineScreen
+import buddy.android.surface.home.topColor
 import buddy.android.surface.onboarding.Onboarding
 import buddy.android.surface.overlay.Bubble
 import buddy.android.surface.setup.Provisioning
 import buddy.android.surface.theme.BuddyTheme
+import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Look
 import buddy.android.surface.theme.Palette
 import buddy.android.surface.theme.Palettes
@@ -137,6 +144,17 @@ class SurfaceActivity : ComponentActivity() {
         window.setBackgroundDrawable(ColorDrawable(palette.background.toArgb()))
         val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         window.insetsController?.setSystemBarsAppearance(if (palette.dark) 0 else lightBars, lightBars)
+    }
+
+    private fun clock(onDark: Boolean) {
+        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+        window.insetsController?.setSystemBarsAppearance(if (onDark) 0 else light, light)
+    }
+
+    /** The glass's own corners, for his light to follow. A square screen still gets a little roundness. */
+    private fun cornerRadius(): Dp {
+        val px = window.decorView.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+        return (px / resources.displayMetrics.density).coerceAtLeast(20f).dp
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -315,7 +333,14 @@ class SurfaceActivity : ComponentActivity() {
                             onPrefillConsumed = { SurfaceStore.prefill.value = "" },
                         )
                     }
-                    HomeScreen(state, mood, using, image, watching, prefill, nudge, actions)
+                    HomeScreen(state, mood, using, image, watching, prefill, nudge, actions, corner = cornerRadius())
+                    // The clock sits on the app he is in, so it goes by the app's colour.
+                    val over = if (using != null && watching) image?.let(::topColor) else null
+                    val dark = over?.let { it.luminance() < 0.5f } ?: LocalPalette.current.dark
+                    DisposableEffect(dark) {
+                        clock(onDark = dark)
+                        onDispose { clock(onDark = Palettes.of(look, resources.configuration.isNightModeActive).dark) }
+                    }
                 }
                 Screen.PHONE -> {
                     val apps by produceState(emptyList<AppTile>()) { value = withContext(Dispatchers.IO) { tiles() } }

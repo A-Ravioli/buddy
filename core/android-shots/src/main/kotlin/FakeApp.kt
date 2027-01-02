@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import buddy.android.automation.Using
 import buddy.android.surface.home.AppTile
+import buddy.android.surface.home.WATCH_FOOT
 import buddy.android.surface.theme.Palettes
 import buddy.android.surface.theme.Type
 import buddy.automation.Glimpse
@@ -31,13 +32,14 @@ import buddy.automation.PilotStatus
  * An app for buddy to use in the pictures: a made-up one that books tables, a screen per step.
  * On the phone these pixels are a real app's, off the background display.
  */
-class TablesApp(ctx: Context) {
-    private val ink = Color(0xFF1B2A22)
-    private val leaf = Color(0xFF2F6B4A)
-    private val pale = Color(0xFFEAF1EC)
+class TablesApp(ctx: Context, dark: Boolean = false) {
+    private val paper = if (dark) Color(0xFF101512) else Color.White
+    private val ink = if (dark) Color(0xFFE8F0EB) else Color(0xFF1B2A22)
+    private val leaf = if (dark) Color(0xFF3E8A60) else Color(0xFF2F6B4A)
+    private val pale = if (dark) Color(0xFF1E2822) else Color(0xFFEAF1EC)
 
     private fun screen(ctx: Context, content: @Composable () -> Unit): ImageBitmap =
-        Clocked(ctx, Palettes.light, 720, 1560, 2f) { Box(Modifier.fillMaxSize().background(Color.White)) { content() } }.use { it.capture().toComposeImageBitmap() }
+        Clocked(ctx, Palettes.light, 780, ((844 - WATCH_FOOT.value) * 2).toInt(), 2f) { Box(Modifier.fillMaxSize().background(paper)) { content() } }.use { it.capture().toComposeImageBitmap() }
 
     @Composable
     private fun Page(title: String, content: @Composable () -> Unit) = Column(
@@ -105,12 +107,12 @@ class TablesApp(ctx: Context) {
     private fun using(status: PilotStatus, say: String, x: Float? = null, y: Float? = null, taps: Int = 0, question: String? = null, button: String? = null) =
         Using("book a table for two on Thursday", "Tables", Glimpse(status, say, x, y, taps, question, button))
 
-    val looking = Beat(1_500, list, using(PilotStatus.ACTING, "Looking at Thursday", 0.3f, 0.2f))
-    val choosing = Beat(1_300, list, using(PilotStatus.ACTING, "Lina's has space", 0.34f, 0.24f, taps = 1))
-    val picking = Beat(1_500, times, using(PilotStatus.ACTING, "Half seven, like last time", 0.8f, 0.455f, taps = 1))
-    val picked = Beat(900, confirm, using(PilotStatus.ACTING, "Half seven, like last time", 0.8f, 0.455f, taps = 2))
-    val asking = Beat(2_600, confirm, using(PilotStatus.ASKING, "", 0.5f, 0.705f, taps = 2, question = "Lina's, Thursday at 7:30, for two. Shall I book it?", button = "Reserve table"))
-    val booking = Beat(700, confirm, using(PilotStatus.ACTING, "Booking it", 0.5f, 0.705f, taps = 3))
+    val looking = Beat(1_500, list, using(PilotStatus.ACTING, "Looking at Thursday", 0.3f, 0.24f))
+    val choosing = Beat(1_300, list, using(PilotStatus.ACTING, "Lina's has space", 0.42f, 0.27f, taps = 1))
+    val picking = Beat(1_500, times, using(PilotStatus.ACTING, "Half seven, like last time", 0.84f, 0.543f, taps = 1))
+    val picked = Beat(900, confirm, using(PilotStatus.ACTING, "Half seven, like last time", 0.84f, 0.543f, taps = 2))
+    val asking = Beat(2_600, confirm, using(PilotStatus.ASKING, "", 0.5f, 0.815f, taps = 2, question = "Lina's, Thursday at 7:30, for two. Shall I book it?", button = "Reserve table"))
+    val booking = Beat(700, confirm, using(PilotStatus.ACTING, "Booking it", 0.5f, 0.815f, taps = 3))
     val done = Beat(1_100, booked, using(PilotStatus.ACTING, "Booked", 0.5f, 0.3f, taps = 3))
 }
 

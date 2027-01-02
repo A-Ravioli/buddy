@@ -45,6 +45,8 @@ data class Palette(
     val quiet: Color,
     val userBubble: Color,
     val onUserBubble: Color,
+    /** His light round the edge of the screen while you watch him use the phone ([Aura]). */
+    val aura: List<Color>,
 ) {
     fun kin(domain: SurfaceDomain): Kin = CAST.getValue(domain)
 
@@ -82,6 +84,7 @@ object Palettes {
         quiet = Color(0xFFF1EEE9),
         userBubble = Color(0xFF111111),
         onUserBubble = Color(0xFFFFFFFF),
+        aura = listOf(Color(0xFFE5481F), Color(0xFFFF8A1F), Color(0xFFFFC53A), Color(0xFFFF6A3D), Color(0xFFF2476A)),
     )
 
     /** Black and white: a white buddy with black eyes on black. The companions keep their colours. */
@@ -103,6 +106,7 @@ object Palettes {
         quiet = Color(0xFF232323),
         userBubble = Color(0xFF262626),
         onUserBubble = Color(0xFFFFFFFF),
+        aura = listOf(Color(0xFFFFFFFF), Color(0xFFB9C2CE), Color(0xFFF4F6F9), Color(0xFFA9B4C2), Color(0xFFE3E8EE)),
     )
 
     /** The palette for [look] on a phone whose dark mode is [systemDark]. */

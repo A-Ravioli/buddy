@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import buddy.android.surface.creature.stage.creatureAttention
 import buddy.android.surface.creature.stage.creatureAvoid
@@ -100,7 +101,7 @@ fun Controls(
 
 /** Typing to him. He watches the words arrive. */
 @Composable
-private fun Composer(prefill: String, onPrefillConsumed: () -> Unit, onSend: (String) -> Unit, onClose: () -> Unit) {
+internal fun Composer(prefill: String, onPrefillConsumed: () -> Unit, onSend: (String) -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
     var text by remember { mutableStateOf("") }
     var caretX by remember { mutableFloatStateOf(0f) }
@@ -161,7 +162,7 @@ private fun Composer(prefill: String, onPrefillConsumed: () -> Unit, onSend: (St
 
 /** Hold it and he listens until you let go; tap it and he listens until you stop, or tap again. */
 @Composable
-private fun MicButton(listening: Boolean, onHoldStart: () -> Unit, onHoldEnd: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MicButton(listening: Boolean, onHoldStart: () -> Unit, onHoldEnd: () -> Unit, modifier: Modifier = Modifier, size: Dp = 72.dp) {
     val p = LocalPalette.current
     val start by rememberUpdatedState(onHoldStart)
     val end by rememberUpdatedState(onHoldEnd)
@@ -169,7 +170,7 @@ private fun MicButton(listening: Boolean, onHoldStart: () -> Unit, onHoldEnd: ()
     val look = if (listening) Modifier.clip(CircleShape).background(p.accent) else Modifier.floating(CircleShape)
     Box(
         modifier
-            .size(72.dp)
+            .size(size)
             .then(look)
             .semantics { contentDescription = if (listening) "Stop listening" else "Talk to buddy" }
             .pointerInput(Unit) {
@@ -190,7 +191,7 @@ private fun MicButton(listening: Boolean, onHoldStart: () -> Unit, onHoldEnd: ()
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (listening) VoiceBars(active = true, bars = 4, height = 26.dp, color = p.onAccent) else IconMark(Icon.MIC, p.text, size = 28.dp)
+        if (listening) VoiceBars(active = true, bars = 4, height = 26.dp, color = p.onAccent) else IconMark(Icon.MIC, p.text, size = size * 0.39f)
     }
 }
 

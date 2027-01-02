@@ -14,13 +14,16 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.KeyEvent
+import android.view.WindowInsets
 import android.view.WindowManager
 import buddy.android.BuddyApp
 import buddy.android.capture.BuddyContentCaptureService
 import buddy.android.device.Apps
+import buddy.android.surface.home.WATCH_FOOT
 import buddy.automation.Hands
 import buddy.automation.Look
 import java.io.ByteArrayOutputStream
+import kotlin.math.roundToInt
 
 /**
  * The phone buddy uses while you use yours: a second display with no glass, where he opens
@@ -34,11 +37,12 @@ import java.io.ByteArrayOutputStream
  * he can't see it.
  */
 class BackgroundScreen(private val context: Context, private val onFrame: (Bitmap) -> Unit) : Hands, AutoCloseable {
+    private val height = fittingHeight(context)
     private val thread = HandlerThread("buddy-screen").apply { start() }
     private val handler = Handler(thread.looper)
-    private val reader = ImageReader.newInstance(WIDTH, HEIGHT, PixelFormat.RGBA_8888, 3)
+    private val reader = ImageReader.newInstance(WIDTH, height, PixelFormat.RGBA_8888, 3)
     private val display: VirtualDisplay = context.getSystemService(DisplayManager::class.java)
-        .createVirtualDisplay("buddy", WIDTH, HEIGHT, DENSITY, reader.surface, FLAGS)
+        .createVirtualDisplay("buddy", WIDTH, height, DENSITY, reader.surface, FLAGS)
     private val input = InputInjector(context, display.display.displayId)
 
     /** What is on it now. */
@@ -81,9 +85,9 @@ class BackgroundScreen(private val context: Context, private val onFrame: (Bitma
             reader.acquireLatestImage()?.use { image ->
                 val plane = image.planes[0]
                 // Rows can be padded, so copy at the padded width and crop to the real one.
-                val padded = Bitmap.createBitmap(plane.rowStride / plane.pixelStride, HEIGHT, Bitmap.Config.ARGB_8888)
+                val padded = Bitmap.createBitmap(plane.rowStride / plane.pixelStride, height, Bitmap.Config.ARGB_8888)
                 padded.copyPixelsFromBuffer(plane.buffer)
-                val now = if (padded.width == WIDTH) padded else Bitmap.createBitmap(padded, 0, 0, WIDTH, HEIGHT)
+                val now = if (padded.width == WIDTH) padded else Bitmap.createBitmap(padded, 0, 0, WIDTH, height)
                 frame = now
                 onFrame(now)
                 lastFrameAt = SystemClock.uptimeMillis()
@@ -115,7 +119,7 @@ class BackgroundScreen(private val context: Context, private val onFrame: (Bitma
 
     override fun scroll(down: Boolean): Boolean {
         val x = WIDTH / 2
-        val (from, to) = if (down) HEIGHT * 3 / 4 to HEIGHT / 4 else HEIGHT / 4 to HEIGHT * 3 / 4
+        val (from, to) = if (down) height * 3 / 4 to height / 4 else height / 4 to height * 3 / 4
         return input.swipe(x, from, x, to)
     }
 
@@ -160,8 +164,8 @@ class BackgroundScreen(private val context: Context, private val onFrame: (Bitma
 
     private companion object {
         /** Smaller than the real screen: enough to read, and a quarter of the pixels to send and draw. */
-        const val WIDTH = 720
-        const val HEIGHT = 1560
+        /** When there is no telling what it has to fit. */
+        const val HEIGHT = 1380
         const val DENSITY = 280
         const val FPS = 15
         const val FOCUS_MS = 250L
@@ -177,5 +181,30 @@ class BackgroundScreen(private val context: Context, private val onFrame: (Bitma
             DisplayManager.VIRTUAL_DISPLAY_FLAG_TRUSTED or
             DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_FOCUS or
             DisplayManager.VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL
+
+        /**
+         * As tall as will exactly fill the real screen when he is watched: all of it but the clock
+         * at the top and the controls at the foot ([WATCH_FOOT]).
+         */
+        fun fittingHeight(context: Context): Int = runCatching {
+            val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+            val window = context.createDisplayContext(display).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+            val m = window.getSystemService(WindowManager::class.java).maximumWindowMetrics
+            val bars = m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
+            fitted(m.bounds.width(), m.bounds.height(), bars.top, bars.bottom, (WATCH_FOOT.value * window.resources.displayMetrics.density).roundToInt())
+        }.getOrDefault(HEIGHT)
     }
+}
+
+/** How wide the background screen is, in pixels. */
+internal const val WIDTH = 720
+
+/**
+ * The background screen's height, for it to fill a [width] x [height] screen that keeps [top] for
+ * the clock, [bottom] for the navigation bar and [foot] for the controls. Even, as encoders and
+ * some apps like it, and never so short or tall that an app would lay itself out strangely.
+ */
+internal fun fitted(width: Int, height: Int, top: Int, bottom: Int, foot: Int): Int {
+    val room = (height - top - bottom - foot).coerceAtLeast(0)
+    return (WIDTH * room / width.coerceAtLeast(1)).coerceIn(1000, 1600) / 2 * 2
 }

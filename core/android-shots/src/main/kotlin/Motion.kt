@@ -40,6 +40,7 @@ import buddy.android.surface.creature.stage.CreatureStage
 import buddy.android.surface.creature.stage.StageScript
 import buddy.android.surface.creature.stage.alive
 import buddy.android.surface.kit.DomainMark
+import buddy.android.surface.kit.Light
 import buddy.android.surface.theme.BuddyTheme
 import buddy.android.surface.theme.LocalPalette
 import buddy.android.surface.theme.Palette
@@ -123,6 +124,7 @@ class Clocked(
         var left = ms
         while (left > 0L) {
             val s = minOf(stepMs, left)
+            Light.skip = left > s
             this.ms += s
             time.advanceTo(this.ms)
             scene.render(this.ms * 1_000_000L)
